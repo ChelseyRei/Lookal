@@ -1,0 +1,71 @@
+using Lookal.Web.Models;
+
+namespace Lookal.Web.Services;
+
+// abstraction - interface lng ung makikita ng controller, nakatago sa loob ung ef core queries, concurrency, at business logic
+public interface IRequestService
+{
+    Task<ServiceResult<ErrandRequest>> CreateRequestAsync(
+        Guid requesterId,
+        CreateRequestDto dto,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RequestSummaryDto>> GetCommunityFeedAsync(
+        Guid viewerUserId,
+        RequestCategory? category = null,
+        CancellationToken cancellationToken = default);
+
+    Task<RequestDetailDto?> GetRequestByIdAsync(
+        Guid requestId,
+        Guid viewerUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RequestSummaryDto>> GetRequesterRequestsAsync(
+        Guid requesterId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RequestSummaryDto>> GetHelperActiveTasksAsync(
+        Guid helperId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> AcceptRequestAsync(
+        Guid requestId,
+        Guid helperId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> ConfirmHelperAsync(
+        Guid requestId,
+        Guid requesterId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> DeclineHelperAsync(
+        Guid requestId,
+        Guid requesterId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> StartTaskAsync(
+        Guid requestId,
+        Guid helperId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> MarkDeliveredAsync(
+        Guid requestId,
+        Guid helperId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> ConfirmDeliveryAsync(
+        Guid requestId,
+        Guid requesterId,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> CancelRequestAsync(
+        Guid requestId,
+        Guid actorUserId,
+        CancellationToken cancellationToken = default);
+
+    Task<int> ExpireOverdueRequestsAsync(CancellationToken cancellationToken = default);
+
+    Task<int> ReleaseTimedOutConfirmationsAsync(CancellationToken cancellationToken = default);
+
+    Task<int> AutoConfirmDeliveriesAsync(CancellationToken cancellationToken = default);
+}
