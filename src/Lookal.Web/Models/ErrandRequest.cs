@@ -276,6 +276,15 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.Cancelled;
     }
 
+    // admin moderation - ginagamit ng remove action pra i-cancel/itago ung nireport na request
+    public void RemoveByAdmin()
+    {
+        if (Status is RequestStatus.Completed or RequestStatus.Paid or RequestStatus.Cancelled or RequestStatus.Expired)
+            throw new InvalidOperationException($"Cannot remove a request when its status is {Status}.");
+
+        Status = RequestStatus.Cancelled;
+    }
+
     // mag-eexpire ung open request pag lumagpas na ung deadlineutc
     public void Expire(DateTime utcNow)
     {

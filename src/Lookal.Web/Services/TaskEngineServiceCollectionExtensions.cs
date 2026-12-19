@@ -1,3 +1,4 @@
+using Lookal.Web.Services.Moderation;
 using Lookal.Web.Services.Validation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -23,6 +24,22 @@ public static class TaskEngineServiceCollectionExtensions
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<ITransactionService, TransactionService>();
         services.AddScoped<IRatingService, RatingService>();
+
+        // priority 5 services - safety, notifications, verification, polymorphic moderation, admin, at background worker
+        services.AddScoped<ISafetyService, SafetyService>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<IFileStorageService, LocalPrivateFileStorageService>();
+        services.AddScoped<IVerificationService, VerificationService>();
+
+        // polymorphism - lahat ng imoderationactionhandler nakaregister pra ma-inject as ienumerable sa adminservice
+        services.AddScoped<IModerationActionHandler, DismissModerationHandler>();
+        services.AddScoped<IModerationActionHandler, WarnModerationHandler>();
+        services.AddScoped<IModerationActionHandler, SuspendModerationHandler>();
+        services.AddScoped<IModerationActionHandler, RemoveModerationHandler>();
+        services.AddScoped<IAdminService, AdminService>();
+
+        services.AddScoped<ITaskLifecycleProcessor, TaskLifecycleProcessor>();
+        services.AddHostedService<TaskLifecycleBackgroundService>();
 
         return services;
     }
