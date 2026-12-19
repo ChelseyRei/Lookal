@@ -54,7 +54,6 @@ public class ErrandRequest : BaseEntity
     public DateTime? DeliveredAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
 
-    // navigation properties pra sa ef core relationships
     public ApplicationUser? Requester { get; private set; }
     public ApplicationUser? Helper { get; private set; }
     public Community? Community { get; private set; }
@@ -62,7 +61,6 @@ public class ErrandRequest : BaseEntity
     public ICollection<Message> Messages { get; private set; } = new List<Message>();
     public ICollection<Rating> Ratings { get; private set; } = new List<Rating>();
 
-    // kailangan to ng ef core pag nagbabasa ng data galing db
     private ErrandRequest()
     {
     }
@@ -117,8 +115,7 @@ public class ErrandRequest : BaseEntity
         ApplyDetails(title, description, category, lat, lng, deadlineUtc, fee, itemBudget, exactAddress);
     }
 
-    // step 1: helper tatanggap ng open request (open -> pendingconfirmation)
-    // bawal tanggapin ng requester ung sarili nyang post at bawal din pag di na open
+    // open -> pendingconfirmation (bawal i-accept ng requester ung sarili nyang post)
     public void AcceptByHelper(Guid helperId, DateTime utcNow)
     {
         var now = EnsureUtc(utcNow);
@@ -140,8 +137,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.PendingConfirmation;
     }
 
-    // step 2: requester magcconfirm ng helper within 5 mins (pendingconfirmation -> accepted)
-    // dto na magbubukas ung chat at lalabas ung exact address
+    // pendingconfirmation -> accepted within 5 mins (dto magbubukas chat at exact address)
     public void ConfirmHelper(Guid requesterId, DateTime utcNow)
     {
         var now = EnsureUtc(utcNow);
@@ -189,7 +185,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.Open;
     }
 
-    // step 3: confirmed helper magssisimula na ng errand (accepted -> inprogress)
+    // accepted -> inprogress
     public void StartTask(Guid helperId)
     {
         if (HelperId is null || helperId != HelperId)
@@ -201,7 +197,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.InProgress;
     }
 
-    // step 4: helper magmamark na delivered na ung errand (inprogress -> delivered)
+    // inprogress -> delivered
     public void MarkDelivered(Guid helperId, DateTime utcNow)
     {
         var now = EnsureUtc(utcNow);
@@ -216,7 +212,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.Delivered;
     }
 
-    // step 5a: requester magcconfirm na natanggap nya ung delivery (delivered -> awaitingpayment)
+    // delivered -> awaitingpayment
     public void ConfirmDelivery(Guid requesterId)
     {
         if (requesterId != RequesterId)
@@ -228,7 +224,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.AwaitingPayment;
     }
 
-    // step 5b: auto-confirm pag lumagpas na ng 24 hrs mula nung minark ng helper na delivered
+    // auto-confirm pag lumagpas na ng 24 hrs mula delivery
     public void AutoConfirmDelivery(DateTime utcNow)
     {
         var now = EnsureUtc(utcNow);
@@ -242,7 +238,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.AwaitingPayment;
     }
 
-    // step 6: parehong nagconfirm ng cash payment (awaitingpayment -> paid)
+    // awaitingpayment -> paid (pag parehong nagconfirm ng cash)
     public void MarkPaid()
     {
         if (Status != RequestStatus.AwaitingPayment)
@@ -251,7 +247,7 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.Paid;
     }
 
-    // step 7: tapos na ung mutual ratings (paid -> completed)
+    // paid -> completed (pag tapos na mutual ratings)
     public void Complete(DateTime utcNow)
     {
         var now = EnsureUtc(utcNow);

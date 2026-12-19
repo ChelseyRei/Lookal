@@ -1,4 +1,4 @@
-using Lookal.Tests.Helpers;
+﻿using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using NUnit.Framework;
@@ -38,7 +38,6 @@ public class TransactionServiceTests
     [Test]
     public async Task ConfirmCashPaymentAsync_WithOnlyOnePartyConfirmed_StaysUnpaid()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requesterId, _, request) = await SeedAwaitingPaymentRequestAsync(db);
         var service = new TransactionService(db, new FixedTimeProvider(BaseUtc.AddMinutes(40)));
@@ -58,7 +57,6 @@ public class TransactionServiceTests
     [Test]
     public async Task ConfirmCashPaymentAsync_WhenBothPartiesConfirm_StampsPaidAtAndTransitionsRequestToPaid()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requesterId, helperId, request) = await SeedAwaitingPaymentRequestAsync(db);
         var clock = new FixedTimeProvider(BaseUtc.AddMinutes(40));
@@ -79,15 +77,12 @@ public class TransactionServiceTests
     [Test]
     public async Task ConfirmCashPaymentAsync_WhenOutsiderAttemptsConfirmation_ReturnsForbidden()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (_, _, request) = await SeedAwaitingPaymentRequestAsync(db);
         var service = new TransactionService(db, new FixedTimeProvider(BaseUtc.AddMinutes(40)));
 
-        // act
         var result = await service.ConfirmCashPaymentAsync(request.Id, Guid.NewGuid());
 
-        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
     }
@@ -106,7 +101,6 @@ public class TransactionServiceTests
         await service.ConfirmCashPaymentAsync(task2.Id, req2);
         await service.ConfirmCashPaymentAsync(task2.Id, helper2);
 
-        // act
         var user1History = await service.GetUserPaymentHistoryAsync(req1);
         var adminAllHistory = await service.GetAllPaymentHistoryForAdminAsync();
 

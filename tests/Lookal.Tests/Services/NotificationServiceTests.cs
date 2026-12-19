@@ -1,4 +1,4 @@
-using Lookal.Tests.Helpers;
+﻿using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using NUnit.Framework;
@@ -14,7 +14,6 @@ public class NotificationServiceTests
     [Test]
     public async Task CreateAndMarkAsRead_UpdatesUnreadCountAndReturnsNewestFirst()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var clock = new FixedTimeProvider(BaseUtc);
         var service = new NotificationService(db, clock);
@@ -24,7 +23,6 @@ public class NotificationServiceTests
         clock.Advance(TimeSpan.FromMinutes(5));
         var n2 = await service.CreateNotificationAsync(userId, NotificationType.HelperConfirmed, "Helper confirmed");
 
-        // act
         var unreadBefore = await service.GetUnreadCountAsync(userId);
         var list = await service.GetUserNotificationsAsync(userId);
         var markResult = await service.MarkAsReadAsync(n1.Id, userId);
@@ -41,7 +39,6 @@ public class NotificationServiceTests
     [Test]
     public async Task MarkAsReadAsync_WhenDifferentUserTriesToMark_ReturnsForbidden()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new NotificationService(db, new FixedTimeProvider(BaseUtc));
         var ownerId = Guid.NewGuid();
@@ -49,10 +46,8 @@ public class NotificationServiceTests
 
         var notification = await service.CreateNotificationAsync(ownerId, NotificationType.TaskStarted, "Task started");
 
-        // act
         var result = await service.MarkAsReadAsync(notification.Id, otherUserId);
 
-        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
     }
@@ -60,7 +55,6 @@ public class NotificationServiceTests
     [Test]
     public async Task MarkAllAsReadAsync_MarksAllUnreadNotificationsForUser()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new NotificationService(db, new FixedTimeProvider(BaseUtc));
         var userId = Guid.NewGuid();
@@ -68,11 +62,9 @@ public class NotificationServiceTests
         await service.CreateNotificationAsync(userId, NotificationType.TaskDelivered, "Delivered");
         await service.CreateNotificationAsync(userId, NotificationType.PaymentConfirmed, "Paid");
 
-        // act
         var updatedCount = await service.MarkAllAsReadAsync(userId);
         var unreadAfter = await service.GetUnreadCountAsync(userId);
 
-        // assert
         Assert.That(updatedCount, Is.EqualTo(2));
         Assert.That(unreadAfter, Is.EqualTo(0));
     }

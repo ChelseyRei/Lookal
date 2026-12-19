@@ -1,6 +1,5 @@
 using Lookal.Web.Services.Moderation;
 using Lookal.Web.Services.Validation;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Lookal.Web.Services;
 

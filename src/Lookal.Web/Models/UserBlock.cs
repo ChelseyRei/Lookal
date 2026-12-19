@@ -28,9 +28,13 @@ public class UserBlock
         BlockerId = blockerId;
         BlockedId = blockedId;
 
-        var timestamp = createdAtUtc ?? DateTime.UtcNow;
-        CreatedAtUtc = timestamp.Kind == DateTimeKind.Utc
-            ? timestamp
-            : DateTime.SpecifyKind(timestamp.ToUniversalTime(), DateTimeKind.Utc);
+        CreatedAtUtc = EnsureUtc(createdAtUtc ?? DateTime.UtcNow);
     }
+
+    private static DateTime EnsureUtc(DateTime timestamp) => timestamp.Kind switch
+    {
+        DateTimeKind.Utc => timestamp,
+        DateTimeKind.Local => timestamp.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(timestamp, DateTimeKind.Utc)
+    };
 }

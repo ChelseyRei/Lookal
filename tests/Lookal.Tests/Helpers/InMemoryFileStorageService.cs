@@ -1,4 +1,4 @@
-using Lookal.Web.Services;
+﻿using Lookal.Web.Services;
 
 namespace Lookal.Tests.Helpers;
 

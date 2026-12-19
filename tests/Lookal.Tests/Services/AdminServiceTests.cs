@@ -1,4 +1,4 @@
-using Lookal.Tests.Helpers;
+﻿using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.Services.Moderation;
@@ -28,7 +28,6 @@ public class AdminServiceTests
     [Test]
     public async Task ApproveAndRejectVerification_UpdatesUserStatusAndSendsNotification()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var adminId = Guid.NewGuid();
         var user1 = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171111111", PhoneNumber = "+639171111111", FullName = "User One", DateOfBirth = new DateOnly(1995, 1, 1), VerificationStatus = VerificationStatus.Pending };
@@ -43,11 +42,9 @@ public class AdminServiceTests
 
         var service = CreateAdminService(db);
 
-        // act
         var approveResult = await service.ApproveVerificationAsync(sub1.Id, adminId);
         var rejectResult = await service.RejectVerificationAsync(sub2.Id, adminId, "Blurry ID photo");
 
-        // assert
         Assert.That(approveResult.Succeeded, Is.True);
         Assert.That(user1.VerificationStatus, Is.EqualTo(VerificationStatus.Verified));
 
@@ -62,7 +59,6 @@ public class AdminServiceTests
     [Test]
     public async Task ModerateReportAsync_DismissAndWarn_AppliesCorrectOutcome()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var adminId = Guid.NewGuid();
         var reporterId = Guid.NewGuid();
@@ -75,11 +71,9 @@ public class AdminServiceTests
 
         var service = CreateAdminService(db);
 
-        // act
         var dismissRes = await service.ModerateReportAsync(reportToDismiss.Id, adminId, ReportStatus.Dismissed);
         var warnRes = await service.ModerateReportAsync(reportToWarn.Id, adminId, ReportStatus.Warned, "Please keep chat respectful.");
 
-        // assert
         Assert.That(dismissRes.Succeeded, Is.True);
         Assert.That(reportToDismiss.Status, Is.EqualTo(ReportStatus.Dismissed));
 
@@ -93,7 +87,6 @@ public class AdminServiceTests
     [Test]
     public async Task ModerateReportAsync_Suspend_SetsUserStatusToSuspended()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var adminId = Guid.NewGuid();
         var offender = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639179999999", PhoneNumber = "+639179999999", FullName = "Bad Actor", DateOfBirth = new DateOnly(1992, 3, 3) };
@@ -105,10 +98,8 @@ public class AdminServiceTests
 
         var service = CreateAdminService(db);
 
-        // act
         var result = await service.ModerateReportAsync(report.Id, adminId, ReportStatus.Suspended);
 
-        // assert
         Assert.That(result.Succeeded, Is.True);
         Assert.That(offender.Status, Is.EqualTo(AccountStatus.Suspended));
         Assert.That(report.Status, Is.EqualTo(ReportStatus.Suspended));
@@ -117,7 +108,6 @@ public class AdminServiceTests
     [Test]
     public async Task ModerateReportAsync_Remove_CancelsReportedErrandRequest()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var adminId = Guid.NewGuid();
         var requesterId = Guid.NewGuid();
@@ -134,10 +124,8 @@ public class AdminServiceTests
 
         var service = CreateAdminService(db);
 
-        // act
         var result = await service.ModerateReportAsync(report.Id, adminId, ReportStatus.Removed);
 
-        // assert
         Assert.That(result.Succeeded, Is.True);
         Assert.That(request.Status, Is.EqualTo(RequestStatus.Cancelled));
         Assert.That(report.Status, Is.EqualTo(ReportStatus.Removed));

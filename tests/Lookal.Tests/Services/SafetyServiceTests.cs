@@ -1,4 +1,4 @@
-using Lookal.Tests.Helpers;
+﻿using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using NUnit.Framework;
@@ -14,7 +14,6 @@ public class SafetyServiceTests
     [Test]
     public async Task SubmitReportAsync_WhenDuplicateOpenReportForSameTarget_ReturnsDuplicateError()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new SafetyService(db, new FixedTimeProvider(BaseUtc));
         var reporterId = Guid.NewGuid();
@@ -26,7 +25,6 @@ public class SafetyServiceTests
         // act - magsusubmit ulit ung parehong reporter sa parehong target habang open pa ung unang report
         var second = await service.SubmitReportAsync(reporterId, dto);
 
-        // assert
         Assert.That(first.Succeeded, Is.True);
         Assert.That(second.Succeeded, Is.False);
         Assert.That(second.Errors[0].Code, Is.EqualTo("DUPLICATE_REPORT"));
@@ -35,15 +33,12 @@ public class SafetyServiceTests
     [Test]
     public async Task BlockUserAsync_WhenBlockingSelf_ReturnsSelfBlockError()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new SafetyService(db, new FixedTimeProvider(BaseUtc));
         var userId = Guid.NewGuid();
 
-        // act
         var result = await service.BlockUserAsync(userId, userId);
 
-        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("SELF_BLOCK"));
     }
@@ -51,7 +46,6 @@ public class SafetyServiceTests
     [Test]
     public async Task BlockAndUnblockUserAsync_UpdatesBlockedUsersListAndUnblockIsIdempotent()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var blocker = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171111111", PhoneNumber = "+639171111111", FullName = "Ana", DateOfBirth = new DateOnly(1995, 1, 1) };
         var target = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639172222222", PhoneNumber = "+639172222222", FullName = "Ben", DateOfBirth = new DateOnly(1994, 2, 2) };

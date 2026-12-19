@@ -1,6 +1,5 @@
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Lookal.Web.Controllers;

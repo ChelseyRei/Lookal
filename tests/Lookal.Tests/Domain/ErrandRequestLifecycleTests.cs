@@ -28,8 +28,6 @@ public class ErrandRequestLifecycleTests
             exactAddress: "Unit 4B, 18 Acacia St., Brgy. Kapitolyo",
             createdAtUtc: BaseUtc);
 
-    // ---------- happy path ng buong task lifecycle ----------
-
     [Test]
     public void FullLifecycle_ValidTransitions_ReachesCompletedStatus()
     {
@@ -69,12 +67,9 @@ public class ErrandRequestLifecycleTests
         Assert.That(request.CompletedAtUtc, Is.EqualTo(BaseUtc.AddMinutes(50)));
     }
 
-    // ---------- invalid transition guardrails (dapat mag-throw ng exception) ----------
-
     [Test]
     public void AcceptByHelper_WhenHelperIsRequester_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
 
         // act & assert - bawal tanggapin ng requester ung sarili nyang task
@@ -97,10 +92,8 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void AcceptByHelper_WhenDeadlineHasPassed_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest(deadlineUtc: BaseUtc.AddMinutes(30));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() =>
             request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(31)));
     }
@@ -108,7 +101,6 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void ConfirmHelper_After5MinuteWindowExpires_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
 
@@ -120,11 +112,9 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void ConfirmHelper_ByNonRequester_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() =>
             request.ConfirmHelper(OtherHelperId, BaseUtc.AddMinutes(6)));
     }
@@ -132,40 +122,31 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void StartTask_BeforeRequesterConfirms_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() => request.StartTask(HelperId));
     }
 
     [Test]
     public void MarkDelivered_WhenNotInProgress_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
         request.ConfirmHelper(RequesterId, BaseUtc.AddMinutes(6));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() =>
             request.MarkDelivered(HelperId, BaseUtc.AddMinutes(20)));
     }
 
-    // ---------- exit at timeout paths (decline, 5-min release, 24-hr auto-confirm, cancel, expire) ----------
-
     [Test]
     public void DeclineHelper_WhenPendingConfirmation_ReopensRequestAndClearsHelper()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
 
-        // act
         request.DeclineHelper(RequesterId);
 
-        // assert
         Assert.That(request.Status, Is.EqualTo(RequestStatus.Open));
         Assert.That(request.HelperId, Is.Null);
         Assert.That(request.AcceptedAtUtc, Is.Null);
@@ -174,14 +155,11 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void ReleaseExpiredConfirmation_After5Minutes_ReopensRequest()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
 
-        // act
         request.ReleaseExpiredConfirmation(BaseUtc.AddMinutes(10).AddSeconds(1));
 
-        // assert
         Assert.That(request.Status, Is.EqualTo(RequestStatus.Open));
         Assert.That(request.HelperId, Is.Null);
     }
@@ -189,14 +167,12 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void AutoConfirmDelivery_Before24Hours_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
         request.ConfirmHelper(RequesterId, BaseUtc.AddMinutes(6));
         request.StartTask(HelperId);
         request.MarkDelivered(HelperId, BaseUtc.AddMinutes(30));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() =>
             request.AutoConfirmDelivery(BaseUtc.AddMinutes(30).AddHours(23).AddMinutes(59)));
     }
@@ -204,63 +180,50 @@ public class ErrandRequestLifecycleTests
     [Test]
     public void AutoConfirmDelivery_At24Hours_TransitionsToAwaitingPayment()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
         request.ConfirmHelper(RequesterId, BaseUtc.AddMinutes(6));
         request.StartTask(HelperId);
         request.MarkDelivered(HelperId, BaseUtc.AddMinutes(30));
 
-        // act
         request.AutoConfirmDelivery(BaseUtc.AddMinutes(30).AddHours(24));
 
-        // assert
         Assert.That(request.Status, Is.EqualTo(RequestStatus.AwaitingPayment));
     }
 
     [Test]
     public void Cancel_AfterDelivered_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest();
         request.AcceptByHelper(HelperId, BaseUtc.AddMinutes(5));
         request.ConfirmHelper(RequesterId, BaseUtc.AddMinutes(6));
         request.StartTask(HelperId);
         request.MarkDelivered(HelperId, BaseUtc.AddMinutes(30));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() => request.Cancel(RequesterId));
     }
 
     [Test]
     public void Expire_WhenOpenAndPastDeadline_TransitionsToExpired()
     {
-        // arrange
         var request = CreateOpenRequest(deadlineUtc: BaseUtc.AddHours(1));
 
-        // act
         request.Expire(BaseUtc.AddHours(1));
 
-        // assert
         Assert.That(request.Status, Is.EqualTo(RequestStatus.Expired));
     }
 
     [Test]
     public void Expire_BeforeDeadline_ThrowsInvalidOperationException()
     {
-        // arrange
         var request = CreateOpenRequest(deadlineUtc: BaseUtc.AddHours(1));
 
-        // act & assert
         Assert.Throws<InvalidOperationException>(() => request.Expire(BaseUtc.AddMinutes(59)));
     }
-
-    // ---------- encapsulation tests ng ibang domain entities ----------
 
     [Test]
     public void Transaction_OnlyStampsPaidAtUtc_WhenBothRequesterAndHelperConfirm()
     {
-        // arrange
         var transaction = new Transaction(Guid.NewGuid(), 50.00m, PaymentMethod.Cash, BaseUtc);
 
         // act - requester pa lng ung nagconfirm

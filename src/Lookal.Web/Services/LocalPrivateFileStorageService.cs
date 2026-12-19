@@ -1,5 +1,3 @@
-using Microsoft.AspNetCore.Hosting;
-
 namespace Lookal.Web.Services;
 
 // polymorphism - local disk implementation ng ifilestorageservice

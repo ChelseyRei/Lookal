@@ -28,14 +28,11 @@ public class TaskLifecycleProcessorTests
         var requesterId = Guid.NewGuid();
         var helperId = Guid.NewGuid();
 
-        // 1) pending confirmation accepted at BaseUtc (5-min cutoff = BaseUtc + 5m)
         var pendingReq = new ErrandRequest(requesterId, communityId, "Pending", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(30), 50m, createdAtUtc: BaseUtc);
         pendingReq.AcceptByHelper(helperId, BaseUtc);
 
-        // 2) open request na may deadline at BaseUtc + 5m
         var openReq = new ErrandRequest(requesterId, communityId, "Open", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddMinutes(5), 50m, createdAtUtc: BaseUtc);
 
-        // 3) delivered request at BaseUtc (24-hr cutoff = BaseUtc + 24h)
         var deliveredReq = new ErrandRequest(requesterId, communityId, "Delivered", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(30), 50m, createdAtUtc: BaseUtc);
         deliveredReq.AcceptByHelper(helperId, BaseUtc);
         deliveredReq.ConfirmHelper(requesterId, BaseUtc);
@@ -62,20 +59,16 @@ public class TaskLifecycleProcessorTests
     [Test]
     public async Task RunSweepAsync_PastAllCutoffs_ReleasesConfirmationsExpiresOpenAndAutoConfirmsDelivered()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var communityId = Guid.NewGuid();
         var requesterId = Guid.NewGuid();
         var helperId = Guid.NewGuid();
 
-        // 1) pending confirmation accepted at BaseUtc (sa BaseUtc + 24h, lagpas na sa 5-min window)
         var pendingReq = new ErrandRequest(requesterId, communityId, "Pending", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(48), 50m, createdAtUtc: BaseUtc);
         pendingReq.AcceptByHelper(helperId, BaseUtc);
 
-        // 2) open request na ang deadline ay BaseUtc + 1h
         var overdueReq = new ErrandRequest(requesterId, communityId, "Overdue", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(1), 50m, createdAtUtc: BaseUtc);
 
-        // 3) delivered request at BaseUtc (sa BaseUtc + 24h, sakto na sa 24-hr auto-confirm)
         var deliveredReq = new ErrandRequest(requesterId, communityId, "Delivered", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(48), 50m, createdAtUtc: BaseUtc);
         deliveredReq.AcceptByHelper(helperId, BaseUtc);
         deliveredReq.ConfirmHelper(requesterId, BaseUtc);

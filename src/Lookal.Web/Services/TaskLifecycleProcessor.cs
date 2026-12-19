@@ -10,9 +10,7 @@ public sealed class TaskLifecycleProcessor : ITaskLifecycleProcessor
         _requestService = requestService ?? throw new ArgumentNullException(nameof(requestService));
     }
 
-    // 1) 5-min pending confirmation timeout -> open
-    // 2) past deadline open requests -> expired
-    // 3) 24-hr delivered requests -> auto-confirmed (awaitingpayment)
+    // pinapatakbo lahat ng timeout rules: 5-min confirm release, deadline expire, at 24-hr delivery auto-confirm
     public async Task<TaskSweepResult> RunSweepAsync(CancellationToken cancellationToken = default)
     {
         var released = await _requestService.ReleaseTimedOutConfirmationsAsync(cancellationToken);

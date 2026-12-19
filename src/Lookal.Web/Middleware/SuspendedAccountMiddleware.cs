@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lookal.Web.Middleware;

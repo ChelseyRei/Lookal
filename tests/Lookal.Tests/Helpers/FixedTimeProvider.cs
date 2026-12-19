@@ -1,4 +1,4 @@
-namespace Lookal.Tests.Helpers;
+﻿namespace Lookal.Tests.Helpers;
 
 // fake timeprovider pra kontrolado ung utc time sa unit tests (di na need mag-sleep pra sa 30-min, 5-min, at 24-hr boundaries)
 public sealed class FixedTimeProvider : TimeProvider

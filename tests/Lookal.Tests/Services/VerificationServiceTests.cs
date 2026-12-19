@@ -1,4 +1,4 @@
-using Lookal.Tests.Helpers;
+﻿using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using NUnit.Framework;
@@ -57,10 +57,8 @@ public class VerificationServiceTests
             IdPhoto: new UploadedFileDto("gov_id.jpg", CreateValidJpegBytes(VerificationService.MaxFileSizeBytes)),
             Selfie: new UploadedFileDto("selfie.png", CreateValidPngBytes(2048)));
 
-        // act
         var result = await service.SubmitVerificationAsync(user.Id, dto);
 
-        // assert
         Assert.That(result.Succeeded, Is.True);
         Assert.That(result.Value!.Status, Is.EqualTo(VerificationStatus.Pending));
         Assert.That(user.VerificationStatus, Is.EqualTo(VerificationStatus.Pending));
@@ -80,10 +78,8 @@ public class VerificationServiceTests
             IdPhoto: new UploadedFileDto("gov_id.jpg", CreateValidJpegBytes(VerificationService.MaxFileSizeBytes + 1)),
             Selfie: new UploadedFileDto("selfie.png", CreateValidPngBytes(1024)));
 
-        // act
         var result = await service.SubmitVerificationAsync(user.Id, dto);
 
-        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("E-401"));
         Assert.That(result.Errors[0].Message, Is.EqualTo(TaskErrorMessages.E401));
@@ -102,11 +98,9 @@ public class VerificationServiceTests
         var fakeJpg = new UploadedFileDto("fake_id.jpg", "this is not a real jpeg"u8.ToArray());
         var wrongExt = new UploadedFileDto("selfie.pdf", CreateValidPngBytes(1024));
 
-        // act
         var resFake = await service.SubmitVerificationAsync(user.Id, new SubmitVerificationDto(fakeJpg, new UploadedFileDto("ok.png", CreateValidPngBytes())));
         var resExt = await service.SubmitVerificationAsync(user.Id, new SubmitVerificationDto(new UploadedFileDto("ok.jpg", CreateValidJpegBytes()), wrongExt));
 
-        // assert
         Assert.That(resFake.Succeeded, Is.False);
         Assert.That(resFake.Errors[0].Code, Is.EqualTo("E-401"));
         Assert.That(resExt.Succeeded, Is.False);

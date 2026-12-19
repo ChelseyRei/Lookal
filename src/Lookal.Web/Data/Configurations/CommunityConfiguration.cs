@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Lookal.Web.Data.Configurations;
 
-// ef core fluent api config pra sa communities table (hiwalay sa appdbcontext pra malinis at di mag-conflict sa teammates)
+// ef core config pra sa communities table (hiwalay sa appdbcontext pra malinis)
 public sealed class CommunityConfiguration : IEntityTypeConfiguration<Community>
 {
     public void Configure(EntityTypeBuilder<Community> builder)

@@ -43,21 +43,16 @@ public class RatingServiceTests
         return (requesterId, helperId, request);
     }
 
-    // ---------- star boundary tests (0 at 6 rejected, 1 at 5 accepted) ----------
-
     [TestCase(0)]
     [TestCase(6)]
     public async Task SubmitRatingAsync_WhenStarsOutOfBounds_ReturnsInvalidStarsError(int invalidStars)
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requesterId, _, request) = await SeedPaidRequestAsync(db);
         var service = new RatingService(db, new FixedTimeProvider(BaseUtc.AddHours(1)));
 
-        // act
         var result = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, invalidStars, "Test"));
 
-        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("INVALID_STARS"));
     }
@@ -66,21 +61,16 @@ public class RatingServiceTests
     [TestCase(5)]
     public async Task SubmitRatingAsync_WhenStarsAtValidBoundaries_Succeeds(int validStars)
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requesterId, helperId, request) = await SeedPaidRequestAsync(db);
         var service = new RatingService(db, new FixedTimeProvider(BaseUtc.AddHours(1)));
 
-        // act
         var result = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, validStars, "Good helper"));
 
-        // assert
         Assert.That(result.Succeeded, Is.True);
         Assert.That(result.Value!.Stars, Is.EqualTo(validStars));
         Assert.That(result.Value.RateeId, Is.EqualTo(helperId));
     }
-
-    // ---------- 7-day window boundary tests (day 7 allowed vs day 8 rejected) ----------
 
     [Test]
     public async Task SubmitRatingAsync_OnExactlyDay7_IsAllowed()
@@ -91,10 +81,8 @@ public class RatingServiceTests
         var exactlyDay7 = BaseUtc.AddMinutes(36).AddDays(7);
         var service = new RatingService(db, new FixedTimeProvider(exactlyDay7));
 
-        // act
         var result = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 5, "Salamat!"));
 
-        // assert
         Assert.That(result.Succeeded, Is.True);
     }
 
@@ -107,20 +95,15 @@ public class RatingServiceTests
         var day8 = BaseUtc.AddMinutes(36).AddDays(8);
         var service = new RatingService(db, new FixedTimeProvider(day8));
 
-        // act
         var result = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 5, "Too late"));
 
-        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("WINDOW_EXPIRED"));
     }
 
-    // ---------- duplicate rating at mutual completion ----------
-
     [Test]
     public async Task SubmitRatingAsync_WhenSameUserRatesTwice_ReturnsDuplicateRatingError()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requesterId, _, request) = await SeedPaidRequestAsync(db);
         var service = new RatingService(db, new FixedTimeProvider(BaseUtc.AddHours(1)));
@@ -129,7 +112,6 @@ public class RatingServiceTests
         // act - pangalawang rating ng parehong user sa parehong task
         var duplicate = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 4));
 
-        // assert
         Assert.That(duplicate.Succeeded, Is.False);
         Assert.That(duplicate.Errors[0].Code, Is.EqualTo("DUPLICATE_RATING"));
     }
@@ -137,7 +119,6 @@ public class RatingServiceTests
     [Test]
     public async Task SubmitRatingAsync_WhenBothParticipantsRate_TransitionsRequestToCompleted()
     {
-        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requesterId, helperId, request) = await SeedPaidRequestAsync(db);
         var service = new RatingService(db, new FixedTimeProvider(BaseUtc.AddHours(1)));
@@ -146,11 +127,8 @@ public class RatingServiceTests
         await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 5, "Very fast"));
         await service.SubmitRatingAsync(helperId, new SubmitRatingDto(request.Id, 5, "Kind requester"));
 
-        // assert
         Assert.That(request.Status, Is.EqualTo(RequestStatus.Completed));
     }
-
-    // ---------- reputation tier calculation tests ----------
 
     [TestCase(0, 0.0, ReputationTier.Newcomer, "Newcomer")]
     [TestCase(2, 5.0, ReputationTier.Newcomer, "Newcomer")]
@@ -163,10 +141,8 @@ public class RatingServiceTests
         ReputationTier expectedTier,
         string expectedLabel)
     {
-        // arrange & act
         var (tier, label) = RatingService.CalculateTier(completedTasks, avgRating);
 
-        // assert
         Assert.That(tier, Is.EqualTo(expectedTier));
         Assert.That(label, Is.EqualTo(expectedLabel));
     }
@@ -187,10 +163,8 @@ public class RatingServiceTests
         await service.SubmitRatingAsync(req2, new SubmitRatingDto(task2.Id, 4));
         await service.SubmitRatingAsync(req3, new SubmitRatingDto(task3.Id, 5));
 
-        // act
         var rep = await service.GetUserReputationAsync(helperId);
 
-        // assert
         Assert.That(rep.TotalTasksCompleted, Is.EqualTo(3));
         Assert.That(rep.TotalRatingsReceived, Is.EqualTo(3));
         Assert.That(rep.AverageRating, Is.EqualTo(4.67));
