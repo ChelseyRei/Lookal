@@ -1,0 +1,48 @@
+namespace Lookal.Web.Models;
+
+public enum NotificationType
+{
+    HelperOffered = 0,
+    HelperConfirmed = 1,
+    HelperDeclined = 2,
+    TaskStarted = 3,
+    TaskDelivered = 4,
+    PaymentConfirmed = 5,
+    TaskCompleted = 6,
+    TaskCancelled = 7,
+    TaskExpired = 8,
+    VerificationUpdated = 9,
+    AccountWarning = 10
+}
+
+// inheritance + encapsulation - in-app notification sa mga task updates, naka private set ung isread
+public class Notification : BaseEntity
+{
+    public Guid UserId { get; private set; }
+    public NotificationType Type { get; private set; }
+    public string Body { get; private set; } = string.Empty;
+    public bool IsRead { get; private set; }
+
+    public ApplicationUser? User { get; private set; }
+
+    private Notification()
+    {
+    }
+
+    public Notification(Guid userId, NotificationType type, string body, DateTime? createdAtUtc = null)
+        : base(Guid.NewGuid(), createdAtUtc ?? DateTime.UtcNow)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("User ID is required.", nameof(userId));
+
+        if (string.IsNullOrWhiteSpace(body))
+            throw new ArgumentException("Notification body is required.", nameof(body));
+
+        UserId = userId;
+        Type = type;
+        Body = body.Trim();
+        IsRead = false;
+    }
+
+    public void MarkAsRead() => IsRead = true;
+}

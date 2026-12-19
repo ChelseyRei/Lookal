@@ -25,5 +25,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             entity.Property(u => u.FullName).HasMaxLength(100).IsRequired();
             entity.HasIndex(u => u.PhoneNumber).IsUnique();
         });
+
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 }
