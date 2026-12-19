@@ -89,6 +89,52 @@ public sealed class RequestService : IRequestService
         return ServiceResult<ErrandRequest>.Ok(request);
     }
 
+    // pag-edit ng open request ng requester - dumadaan pa din sa polymorphic validator at updatedetails() ng entity
+    public async Task<ServiceResult<ErrandRequest>> UpdateRequestAsync(
+        Guid requestId,
+        Guid actorUserId,
+        CreateRequestDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        var validationErrors = _validator.Validate(dto);
+        if (validationErrors.Count > 0)
+            return ServiceResult<ErrandRequest>.Fail(validationErrors);
+
+        var request = await _db.Set<ErrandRequest>()
+            .FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
+
+        if (request is null)
+            return ServiceResult<ErrandRequest>.Fail("NOT_FOUND", string.Empty, "Request was not found.");
+
+        try
+        {
+            request.UpdateDetails(
+                actorUserId,
+                dto.Title,
+                dto.Description,
+                dto.Category,
+                dto.Lat,
+                dto.Lng,
+                dto.DeadlineUtc,
+                dto.Fee,
+                dto.ItemBudget,
+                dto.ExactAddress);
+
+            await _db.SaveChangesAsync(cancellationToken);
+            return ServiceResult<ErrandRequest>.Ok(request);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ServiceResult<ErrandRequest>.Fail("CONCURRENCY", string.Empty, TaskErrorMessages.E303);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return ServiceResult<ErrandRequest>.Fail("VALIDATION", string.Empty, ex.Message);
+        }
+    }
+
     // kinukuha ung open requests sa sariling community ng user, naka-exclude ung mga blocked users
     public async Task<IReadOnlyList<RequestSummaryDto>> GetCommunityFeedAsync(
         Guid viewerUserId,

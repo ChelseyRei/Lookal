@@ -10,6 +10,12 @@ public interface IRequestService
         CreateRequestDto dto,
         CancellationToken cancellationToken = default);
 
+    Task<ServiceResult<ErrandRequest>> UpdateRequestAsync(
+        Guid requestId,
+        Guid actorUserId,
+        CreateRequestDto dto,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RequestSummaryDto>> GetCommunityFeedAsync(
         Guid viewerUserId,
         RequestCategory? category = null,
