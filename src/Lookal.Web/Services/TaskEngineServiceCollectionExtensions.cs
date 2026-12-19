@@ -18,6 +18,12 @@ public static class TaskEngineServiceCollectionExtensions
         services.AddScoped<IRequestValidator, RequestValidator>();
         services.AddScoped<IRequestService, RequestService>();
 
+        // priority 3 & 4 services - nakaregister na lahat dto pra 1 line pa din sa program.cs
+        services.AddScoped<ICommunityService, CommunityService>();
+        services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<ITransactionService, TransactionService>();
+        services.AddScoped<IRatingService, RatingService>();
+
         return services;
     }
 }
