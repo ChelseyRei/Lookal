@@ -1,4 +1,5 @@
 using Lookal.Web.Data;
+using Lookal.Web.Middleware;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Microsoft.AspNetCore.Identity;
@@ -27,6 +28,8 @@ builder.Services.AddScoped<AccountService>();
 // TODO: replace with Firebase Authentication before release.
 builder.Services.AddScoped<IOtpService, DevelopmentOtpService>();
 
+builder.Services.AddLookalTaskEngine();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -39,6 +42,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+app.UseMiddleware<SuspendedAccountMiddleware>();
 app.UseAuthorization();
 
 app.MapControllerRoute(
