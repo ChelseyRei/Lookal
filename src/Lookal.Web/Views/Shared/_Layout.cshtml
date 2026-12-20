@@ -1,5 +1,6 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,50 +12,103 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/lookal.css" asp-append-version="true" />
 </head>
+
 <body>
-@{
-    var signedIn = User.Identity?.IsAuthenticated == true;
-    string NavClass(string page) => (ViewData["NavActive"] as string) == page ? "active" : "";
-}
+    @{
+        var signedIn = User.Identity?.IsAuthenticated == true;
+        var isAdmin = User.IsInRole("Admin");
+        var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+        var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+        var navActive = ViewData["NavActive"] as string;
 
-@if (signedIn)
-{
-    <header class="topbar">
-        <a class="logo" asp-controller="Home" asp-action="Index">
-            <span class="logo-name">Lookal</span>
-        </a>
-        <nav class="nav-links" aria-label="Main">
-            <a class="@NavClass("requests")" asp-controller="Home" asp-action="Index">Nearby requests</a>
-            <a href="#">My requests</a>
-            <a href="#">My tasks</a>
-            <a class="@NavClass("profile")" asp-controller="Account" asp-action="Profile">Profile</a>
+        string NavClass(string page, string controller, string? action = null)
+        {
+            if (!string.IsNullOrEmpty(navActive))
+                return string.Equals(navActive, page, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+
+            var controllerMatch = string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase);
+            if (!controllerMatch)
+                return "";
+
+            if (action is not null)
+                return string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+
+            if (string.Equals(page, "requests", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(currentAction, "Create", StringComparison.OrdinalIgnoreCase))
+                return "";
+
+            return "active";
+        }
+    }
+
+    @if (signedIn)
+    {
+        <header class="topbar">
+            <a class="logo" asp-controller="Requests" asp-action="Index">
+                <span class="logo-name">Lookal</span>
+            </a>
+            <nav class="nav-links" aria-label="Main">
+                <a class="@NavClass("requests", "Requests")" asp-controller="Requests" asp-action="Index">Nearby
+                    requests</a>
+                <a class="@NavClass("communities", "Communities")" asp-controller="Communities"
+                    asp-action="Index">Communities</a>
+                <a class="@NavClass("notifications", "Notifications")" asp-controller="Notifications"
+                    asp-action="Index">Notifications</a>
+                <a class="@NavClass("profile", "Account")" asp-controller="Account" asp-action="Profile">Profile</a>
+                @if (isAdmin)
+                {
+                    <a class="@NavClass("admin", "Admin")" asp-controller="Admin" asp-action="Verifications">Admin</a>
+                }
+            </nav>
+            <div class="topbar-actions">
+                <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Create">Post a
+                    request</a>
+                <a class="avatar" asp-controller="Account" asp-action="Profile" aria-label="Your profile">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" />
+                    </svg>
+                </a>
+            </div>
+        </header>
+    }
+
+    <main class="lookal-main @(signedIn ? "page" : "container py-4")">
+        @if (TempData["Success"] is string successMessage)
+        {
+            <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
+                @successMessage
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        @if (TempData["Error"] is string errorMessage)
+        {
+            <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+                @errorMessage
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        }
+        @RenderBody()
+    </main>
+
+    @if (signedIn)
+    {
+        <nav class="lookal-bottom-nav d-md-none" aria-label="Mobile">
+            <a class="@NavClass("requests", "Requests")" asp-controller="Requests" asp-action="Index">Home</a>
+            <a class="@NavClass("create", "Requests", "Create")" asp-controller="Requests" asp-action="Create">Post</a>
+            <a class="@NavClass("notifications", "Notifications")" asp-controller="Notifications"
+                asp-action="Index">Alerts</a>
+            <a class="@NavClass("profile", "Account")" asp-controller="Account" asp-action="Profile">Profile</a>
         </nav>
-        <div class="topbar-actions">
-            <a class="button button-primary button-compact" href="#">Post a request</a>
-            <a class="avatar" asp-controller="Account" asp-action="Profile" aria-label="Your profile">MS</a>
-        </div>
-    </header>
-}
+    }
 
-<main class="lookal-main @(signedIn ? "page" : "container py-4")">
-    @RenderBody()
-</main>
-
-@if (signedIn)
-{
-    <nav class="lookal-bottom-nav d-md-none" aria-label="Mobile">
-        <a class="@NavClass("requests")" asp-controller="Home" asp-action="Index">Home</a>
-        <a href="#">Post</a>
-        <a href="#">My tasks</a>
-        <a class="@NavClass("profile")" asp-controller="Account" asp-action="Profile">Profile</a>
-    </nav>
-}
-
-<script src="~/lib/jquery/dist/jquery.min.js"></script>
-<script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
-<script src="~/lib/jquery-validation-unobtrusive/dist/jquery.validate.unobtrusive.min.js"></script>
-<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-<script src="~/js/site.js" asp-append-version="true"></script>
-@await RenderSectionAsync("Scripts", required: false)
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
+    <script src="~/lib/jquery-validation-unobtrusive/dist/jquery.validate.unobtrusive.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
 </body>
+
 </html>
