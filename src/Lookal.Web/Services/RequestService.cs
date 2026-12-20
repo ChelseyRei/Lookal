@@ -172,26 +172,48 @@ public sealed class RequestService : IRequestService
         if (category.HasValue)
             query = query.Where(r => r.Category == category.Value);
 
-        return await query
+        var rawItems = await query
             .OrderBy(r => r.DeadlineUtc)
-            .Select(r => new RequestSummaryDto(
+            .Select(r => new
+            {
                 r.Id,
                 r.RequesterId,
-                r.Requester != null ? r.Requester.FullName : string.Empty,
+                RequesterName = r.Requester != null ? r.Requester.FullName : string.Empty,
                 r.CommunityId,
                 r.Title,
                 r.Category,
                 r.Lat,
                 r.Lng,
+                HasCommunity = r.Community != null,
+                CenterLat = r.Community != null ? r.Community.CenterLat : 0.0,
+                CenterLng = r.Community != null ? r.Community.CenterLng : 0.0,
+                r.DeadlineUtc,
+                r.Fee,
+                r.ItemBudget,
+                r.Status,
+                r.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+
+        return rawItems
+            .Select(r => new RequestSummaryDto(
+                r.Id,
+                r.RequesterId,
+                r.RequesterName,
+                r.CommunityId,
+                r.Title,
+                r.Category,
+                r.HasCommunity ? r.CenterLat : ErrandRequest.MaskCoordinate(r.Lat),
+                r.HasCommunity ? r.CenterLng : ErrandRequest.MaskCoordinate(r.Lng),
                 r.DeadlineUtc,
                 r.Fee,
                 r.ItemBudget,
                 r.Status,
                 r.CreatedAtUtc))
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 
-    // detalye ng isang request: asnotracking kasi read-only lng, tapos tinatago ung exactaddress kung di pa confirmed helper/requester
+    // detalye ng isang request: asnotracking kasi read-only lng, tapos tinatago ung exactaddress at coords kung di pa confirmed helper/requester
     public async Task<RequestDetailDto?> GetRequestByIdAsync(
         Guid requestId,
         Guid viewerUserId,
@@ -201,12 +223,22 @@ public sealed class RequestService : IRequestService
             .AsNoTracking()
             .Include(r => r.Requester)
             .Include(r => r.Helper)
+            .Include(r => r.Community)
+            .Include(r => r.Transaction)
+            .Include(r => r.Ratings)
             .FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
 
         if (request is null)
             return null;
 
-        var revealExactAddress = request.CanViewExactAddress(viewerUserId);
+        var revealExactLocation = request.CanViewExactAddress(viewerUserId);
+        var maskedLat = request.Community?.CenterLat ?? ErrandRequest.MaskCoordinate(request.Lat);
+        var maskedLng = request.Community?.CenterLng ?? ErrandRequest.MaskCoordinate(request.Lng);
+
+        var requesterConfirmedPayment = request.Transaction?.RequesterConfirmed ?? false;
+        var helperConfirmedPayment = request.Transaction?.HelperConfirmed ?? false;
+        var isPaymentFullyConfirmed = request.Transaction?.IsFullyConfirmed ?? false;
+        var currentUserHasRated = request.Ratings.Any(r => r.RaterId == viewerUserId);
 
         return new RequestDetailDto(
             request.Id,
@@ -218,9 +250,9 @@ public sealed class RequestService : IRequestService
             request.Title,
             request.Description,
             request.Category,
-            request.Lat,
-            request.Lng,
-            revealExactAddress ? request.ExactAddress : null,
+            revealExactLocation ? request.Lat : maskedLat,
+            revealExactLocation ? request.Lng : maskedLng,
+            revealExactLocation ? request.ExactAddress : null,
             request.DeadlineUtc,
             request.Fee,
             request.ItemBudget,
@@ -229,7 +261,11 @@ public sealed class RequestService : IRequestService
             request.ConfirmedAtUtc,
             request.DeliveredAtUtc,
             request.CompletedAtUtc,
-            request.CreatedAtUtc);
+            request.CreatedAtUtc,
+            requesterConfirmedPayment,
+            helperConfirmedPayment,
+            isPaymentFullyConfirmed,
+            currentUserHasRated);
     }
 
     public async Task<IReadOnlyList<RequestSummaryDto>> GetRequesterRequestsAsync(
@@ -261,25 +297,58 @@ public sealed class RequestService : IRequestService
         Guid helperId,
         CancellationToken cancellationToken = default)
     {
-        return await _db.Set<ErrandRequest>()
+        var rawItems = await _db.Set<ErrandRequest>()
             .AsNoTracking()
             .Where(r => r.HelperId == helperId && ActiveHelperStatuses.Contains(r.Status))
             .OrderBy(r => r.DeadlineUtc)
-            .Select(r => new RequestSummaryDto(
+            .Select(r => new
+            {
                 r.Id,
                 r.RequesterId,
-                r.Requester != null ? r.Requester.FullName : string.Empty,
+                RequesterName = r.Requester != null ? r.Requester.FullName : string.Empty,
                 r.CommunityId,
                 r.Title,
                 r.Category,
                 r.Lat,
                 r.Lng,
+                HasCommunity = r.Community != null,
+                CenterLat = r.Community != null ? r.Community.CenterLat : 0.0,
+                CenterLng = r.Community != null ? r.Community.CenterLng : 0.0,
                 r.DeadlineUtc,
                 r.Fee,
                 r.ItemBudget,
                 r.Status,
-                r.CreatedAtUtc))
+                r.CreatedAtUtc
+            })
             .ToListAsync(cancellationToken);
+
+        return rawItems
+            .Select(r =>
+            {
+                var maskLocation = r.Status == RequestStatus.PendingConfirmation;
+                var lat = maskLocation
+                    ? (r.HasCommunity ? r.CenterLat : ErrandRequest.MaskCoordinate(r.Lat))
+                    : r.Lat;
+                var lng = maskLocation
+                    ? (r.HasCommunity ? r.CenterLng : ErrandRequest.MaskCoordinate(r.Lng))
+                    : r.Lng;
+
+                return new RequestSummaryDto(
+                    r.Id,
+                    r.RequesterId,
+                    r.RequesterName,
+                    r.CommunityId,
+                    r.Title,
+                    r.Category,
+                    lat,
+                    lng,
+                    r.DeadlineUtc,
+                    r.Fee,
+                    r.ItemBudget,
+                    r.Status,
+                    r.CreatedAtUtc);
+            })
+            .ToList();
     }
 
     // task acceptance ng helper - may check sa id verification (e-301), max 3 active tasks (e-302), block check, at xmin concurrency (e-303)
@@ -332,6 +401,11 @@ public sealed class RequestService : IRequestService
         try
         {
             request.AcceptByHelper(helperId, utcNow);
+            AddNotification(
+                request.RequesterId,
+                NotificationType.HelperOffered,
+                $"{helper.FullName} offered to help with \"{request.Title}\". Confirm within 5 minutes.",
+                utcNow);
             await _db.SaveChangesAsync(cancellationToken);
             return ServiceResult<ErrandRequest>.Ok(request);
         }
@@ -352,7 +426,15 @@ public sealed class RequestService : IRequestService
         CancellationToken cancellationToken = default)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        return ExecuteTransitionAsync(requestId, r => r.ConfirmHelper(requesterId, utcNow), cancellationToken);
+        return ExecuteTransitionAsync(
+            requestId,
+            r => r.ConfirmHelper(requesterId, utcNow),
+            r => AddNotification(
+                r.HelperId!.Value,
+                NotificationType.HelperConfirmed,
+                $"You were confirmed for \"{r.Title}\". Exact address and chat are now available.",
+                utcNow),
+            cancellationToken);
     }
 
     public Task<ServiceResult<ErrandRequest>> DeclineHelperAsync(
@@ -360,7 +442,28 @@ public sealed class RequestService : IRequestService
         Guid requesterId,
         CancellationToken cancellationToken = default)
     {
-        return ExecuteTransitionAsync(requestId, r => r.DeclineHelper(requesterId), cancellationToken);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        Guid? previousHelperId = null;
+
+        return ExecuteTransitionAsync(
+            requestId,
+            r =>
+            {
+                previousHelperId = r.HelperId;
+                r.DeclineHelper(requesterId);
+            },
+            r =>
+            {
+                if (previousHelperId.HasValue)
+                {
+                    AddNotification(
+                        previousHelperId.Value,
+                        NotificationType.HelperDeclined,
+                        $"Your offer for \"{r.Title}\" was declined by the requester.",
+                        utcNow);
+                }
+            },
+            cancellationToken);
     }
 
     public Task<ServiceResult<ErrandRequest>> StartTaskAsync(
@@ -368,7 +471,16 @@ public sealed class RequestService : IRequestService
         Guid helperId,
         CancellationToken cancellationToken = default)
     {
-        return ExecuteTransitionAsync(requestId, r => r.StartTask(helperId), cancellationToken);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        return ExecuteTransitionAsync(
+            requestId,
+            r => r.StartTask(helperId),
+            r => AddNotification(
+                r.RequesterId,
+                NotificationType.TaskStarted,
+                $"Your helper has started \"{r.Title}\".",
+                utcNow),
+            cancellationToken);
     }
 
     public Task<ServiceResult<ErrandRequest>> MarkDeliveredAsync(
@@ -377,7 +489,15 @@ public sealed class RequestService : IRequestService
         CancellationToken cancellationToken = default)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        return ExecuteTransitionAsync(requestId, r => r.MarkDelivered(helperId, utcNow), cancellationToken);
+        return ExecuteTransitionAsync(
+            requestId,
+            r => r.MarkDelivered(helperId, utcNow),
+            r => AddNotification(
+                r.RequesterId,
+                NotificationType.TaskDelivered,
+                $"\"{r.Title}\" has been marked as delivered. Please confirm delivery.",
+                utcNow),
+            cancellationToken);
     }
 
     public Task<ServiceResult<ErrandRequest>> ConfirmDeliveryAsync(
@@ -385,7 +505,22 @@ public sealed class RequestService : IRequestService
         Guid requesterId,
         CancellationToken cancellationToken = default)
     {
-        return ExecuteTransitionAsync(requestId, r => r.ConfirmDelivery(requesterId), cancellationToken);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        return ExecuteTransitionAsync(
+            requestId,
+            r => r.ConfirmDelivery(requesterId),
+            r =>
+            {
+                if (r.HelperId.HasValue)
+                {
+                    AddNotification(
+                        r.HelperId.Value,
+                        NotificationType.TaskDelivered,
+                        $"Delivery was confirmed for \"{r.Title}\". Please confirm cash payment once settled.",
+                        utcNow);
+                }
+            },
+            cancellationToken);
     }
 
     public Task<ServiceResult<ErrandRequest>> CancelRequestAsync(
@@ -393,7 +528,26 @@ public sealed class RequestService : IRequestService
         Guid actorUserId,
         CancellationToken cancellationToken = default)
     {
-        return ExecuteTransitionAsync(requestId, r => r.Cancel(actorUserId), cancellationToken);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        return ExecuteTransitionAsync(
+            requestId,
+            r => r.Cancel(actorUserId),
+            r =>
+            {
+                var otherPartyId = actorUserId == r.RequesterId
+                    ? r.HelperId
+                    : (Guid?)r.RequesterId;
+
+                if (otherPartyId.HasValue)
+                {
+                    AddNotification(
+                        otherPartyId.Value,
+                        NotificationType.TaskCancelled,
+                        $"\"{r.Title}\" was cancelled.",
+                        utcNow);
+                }
+            },
+            cancellationToken);
     }
 
     // background helper - ineexpire ung mga open requests na lumagpas na sa deadlineutc
@@ -406,7 +560,14 @@ public sealed class RequestService : IRequestService
             .ToListAsync(cancellationToken);
 
         foreach (var request in overdue)
+        {
             request.Expire(utcNow);
+            AddNotification(
+                request.RequesterId,
+                NotificationType.TaskExpired,
+                $"Your request \"{request.Title}\" expired because the deadline passed.",
+                utcNow);
+        }
 
         if (overdue.Count > 0)
             await _db.SaveChangesAsync(cancellationToken);
@@ -428,7 +589,18 @@ public sealed class RequestService : IRequestService
             .ToListAsync(cancellationToken);
 
         foreach (var request in timedOut)
+        {
+            var previousHelperId = request.HelperId;
             request.ReleaseExpiredConfirmation(utcNow);
+            if (previousHelperId.HasValue)
+            {
+                AddNotification(
+                    previousHelperId.Value,
+                    NotificationType.HelperDeclined,
+                    $"Confirmation timed out for \"{request.Title}\". The request was reopened.",
+                    utcNow);
+            }
+        }
 
         if (timedOut.Count > 0)
             await _db.SaveChangesAsync(cancellationToken);
@@ -450,7 +622,13 @@ public sealed class RequestService : IRequestService
             .ToListAsync(cancellationToken);
 
         foreach (var request in pendingAutoConfirm)
+        {
             request.AutoConfirmDelivery(utcNow);
+            var body = $"Delivery for \"{request.Title}\" was automatically confirmed after 24 hours. Please confirm cash payment.";
+            AddNotification(request.RequesterId, NotificationType.TaskDelivered, body, utcNow);
+            if (request.HelperId.HasValue)
+                AddNotification(request.HelperId.Value, NotificationType.TaskDelivered, body, utcNow);
+        }
 
         if (pendingAutoConfirm.Count > 0)
             await _db.SaveChangesAsync(cancellationToken);
@@ -458,10 +636,16 @@ public sealed class RequestService : IRequestService
         return pendingAutoConfirm.Count;
     }
 
+    private void AddNotification(Guid userId, NotificationType type, string body, DateTime utcNow)
+    {
+        _db.Set<Notification>().Add(new Notification(userId, type, body, utcNow));
+    }
+
     // shared helper pra sa lahat ng state transitions - naka-catch din ung concurrency at invalid state exceptions
     private async Task<ServiceResult<ErrandRequest>> ExecuteTransitionAsync(
         Guid requestId,
         Action<ErrandRequest> transition,
+        Action<ErrandRequest>? afterTransition,
         CancellationToken cancellationToken)
     {
         var request = await _db.Set<ErrandRequest>()
@@ -473,6 +657,7 @@ public sealed class RequestService : IRequestService
         try
         {
             transition(request);
+            afterTransition?.Invoke(request);
             await _db.SaveChangesAsync(cancellationToken);
             return ServiceResult<ErrandRequest>.Ok(request);
         }

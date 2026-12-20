@@ -9,10 +9,12 @@ namespace Lookal.Web.Controllers;
 public sealed class RequestsController : AuthenticatedControllerBase
 {
     private readonly IRequestService _requests;
+    private readonly TimeProvider _timeProvider;
 
-    public RequestsController(IRequestService requests)
+    public RequestsController(IRequestService requests, TimeProvider? timeProvider = null)
     {
         _requests = requests;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     // get: /requests - community feed ng open requests, pwedeng i-filter by category
@@ -30,7 +32,31 @@ public sealed class RequestsController : AuthenticatedControllerBase
         return View(vm);
     }
 
-    // get: /requests/details/{id} - buong detalye ng request (nakatago ung exactaddress kung di pa confirmed)
+    // get: /requests/myrequests - listahan ng sariling pinost na requests ng user
+    [HttpGet]
+    public async Task<IActionResult> MyRequests(CancellationToken cancellationToken)
+    {
+        var items = await _requests.GetRequesterRequestsAsync(CurrentUserId, cancellationToken);
+        return View(new RequestListVm
+        {
+            Heading = "My requests",
+            Requests = items
+        });
+    }
+
+    // get: /requests/mytasks - listahan ng active tasks na hawak ng helper
+    [HttpGet]
+    public async Task<IActionResult> MyTasks(CancellationToken cancellationToken)
+    {
+        var items = await _requests.GetHelperActiveTasksAsync(CurrentUserId, cancellationToken);
+        return View(new RequestListVm
+        {
+            Heading = "My tasks",
+            Requests = items
+        });
+    }
+
+    // get: /requests/details/{id} - buong detalye ng request (nakatago ung exactaddress at coords kung di pa confirmed)
     [HttpGet]
     public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
     {
@@ -38,11 +64,41 @@ public sealed class RequestsController : AuthenticatedControllerBase
         if (detail is null)
             return NotFound();
 
+        var isRequester = detail.RequesterId == CurrentUserId;
+        var isAssignedHelper = detail.HelperId.HasValue && detail.HelperId.Value == CurrentUserId;
+        var isParticipant = isRequester || isAssignedHelper;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+
+        var canChat = isParticipant && (
+            detail.Status is RequestStatus.Accepted
+                or RequestStatus.InProgress
+                or RequestStatus.Delivered
+                or RequestStatus.AwaitingPayment
+                or RequestStatus.Paid
+            || (detail.Status == RequestStatus.Completed
+                && detail.CompletedAtUtc.HasValue
+                && utcNow <= detail.CompletedAtUtc.Value.Add(ChatService.PostCompletionChatWindow)));
+
+        var actorConfirmedPayment = isRequester
+            ? detail.RequesterConfirmedPayment
+            : detail.HelperConfirmedPayment;
+
+        var canConfirmPayment = isParticipant
+            && detail.Status is RequestStatus.Delivered or RequestStatus.AwaitingPayment
+            && !actorConfirmedPayment;
+
+        var canSubmitRating = isParticipant
+            && detail.Status is RequestStatus.Paid or RequestStatus.Completed
+            && !detail.CurrentUserHasRated;
+
         var vm = new RequestDetailVm
         {
             Request = detail,
-            IsRequester = detail.RequesterId == CurrentUserId,
-            IsAssignedHelper = detail.HelperId.HasValue && detail.HelperId.Value == CurrentUserId
+            IsRequester = isRequester,
+            IsAssignedHelper = isAssignedHelper,
+            CanChat = canChat,
+            CanConfirmPayment = canConfirmPayment,
+            CanSubmitRating = canSubmitRating
         };
 
         return View(vm);

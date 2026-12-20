@@ -1,3 +1,4 @@
+using Lookal.Web.Data;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -15,12 +16,15 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         _communities = communities;
     }
 
-    // get: /communities - listahan ng active communities + invite code join form
+    // get: /communities - listahan ng communities (lahat pra sa admin, active lng pra sa regular users) + invite code join form
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var active = await _communities.GetActiveCommunitiesAsync(cancellationToken);
-        return View(new CommunityListVm { Communities = active });
+        var items = User.IsInRole(DbInitializer.AdminRoleName)
+            ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
+            : await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+        return View(new CommunityListVm { Communities = items });
     }
 
     // post: /communities/join - sasali ung user sa community gamit ung invite code
@@ -75,6 +79,26 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
 
         TempData["Success"] = $"Community \"{result.Value!.Name}\" created.";
         return RedirectToAction(nameof(Index));
+    }
+
+    // get: /communities/edit/{id} - admin-only edit form pra sa community details
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Edit(Guid id, CancellationToken cancellationToken)
+    {
+        var community = await _communities.GetByIdAsync(id, cancellationToken);
+        if (community is null)
+            return NotFound();
+
+        return View(new SaveCommunityVm
+        {
+            Id = community.Id,
+            Name = community.Name,
+            CenterLat = community.CenterLat,
+            CenterLng = community.CenterLng,
+            RadiusKm = community.RadiusKm,
+            InviteCode = community.InviteCode
+        });
     }
 
     // post: /communities/edit - admin-only update ng community details

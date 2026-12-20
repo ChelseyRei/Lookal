@@ -27,8 +27,9 @@ public sealed class CommunityConfiguration : IEntityTypeConfiguration<Community>
         builder.Property(c => c.IsActive).HasDefaultValue(true).IsRequired();
         builder.Property(c => c.CreatedAtUtc).IsRequired();
 
-        // unique index sa invitecode pra wla dalawang community na pareho ung code
+        // unique index sa invitecode at name pra wla dalawang community na pareho ung code o name
         builder.HasIndex(c => c.InviteCode).IsUnique();
+        builder.HasIndex(c => c.Name).IsUnique();
         builder.HasIndex(c => c.IsActive);
     }
 }

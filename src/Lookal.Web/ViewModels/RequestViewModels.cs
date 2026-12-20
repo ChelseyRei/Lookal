@@ -11,6 +11,13 @@ public sealed class RequestFeedVm
     public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
 }
 
+// viewmodel pra sa my requests at my tasks list pages
+public sealed class RequestListVm
+{
+    public string Heading { get; set; } = string.Empty;
+    public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
+}
+
 // viewmodel pra sa create request form (requests/create) - pwedeng i-bind directly ng frontend gamit asp-for
 public sealed class CreateRequestVm
 {
@@ -102,4 +109,7 @@ public sealed class RequestDetailVm
     public RequestDetailDto Request { get; set; } = null!;
     public bool IsRequester { get; set; }
     public bool IsAssignedHelper { get; set; }
+    public bool CanChat { get; set; }
+    public bool CanConfirmPayment { get; set; }
+    public bool CanSubmitRating { get; set; }
 }

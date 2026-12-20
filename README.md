@@ -143,3 +143,23 @@ dotnet user-secrets set "ConnectionStrings:Default" 'Host=localhost;Database=loo
 - Leaving `trust` in place. It lets anyone on your computer connect without a password.
 - Blaming the app's code for a password error. The server rejects the password before the app's code runs.
 - Putting special characters in the password without checking how PowerShell handles them.
+
+## Development Seed Data
+
+On startup, `DbInitializer.SeedAsync` ensures the `Admin` Identity role exists. In the `Development` environment only, it also idempotently seeds:
+
+- **Default Admin Account**
+  - Phone / Username: `+639170000001` (or `09170000001`)
+  - Password: `LookalAdmin123!`
+  - Override via configuration or user secrets: `Seed:AdminPhone`, `Seed:AdminPassword`, `Seed:AdminFullName`.
+- **Sample Active Communities**
+  - `Riverside Community` — invite code: `RIVER-01`
+  - `Kapitolyo Village` — invite code: `KAP-01`
+
+### Database Migration Note
+
+After pulling the `AddUserCommunityFkAndCommunityNameIndex` migration, apply it to your local PostgreSQL database before running the app:
+
+```powershell
+dotnet ef database update --project src/Lookal.Web
+```

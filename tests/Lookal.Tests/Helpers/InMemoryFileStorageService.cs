@@ -17,4 +17,17 @@ public sealed class InMemoryFileStorageService : IFileStorageService
         SavedFiles.Add((path, content));
         return Task.FromResult(path);
     }
+
+    public Task<byte[]?> ReadPrivateFileAsync(
+        string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return Task.FromResult<byte[]?>(null);
+
+        var match = SavedFiles.FirstOrDefault(f =>
+            string.Equals(f.Path, relativePath, StringComparison.OrdinalIgnoreCase));
+
+        return Task.FromResult<byte[]?>(match.Content);
+    }
 }

@@ -9,4 +9,8 @@ public interface IFileStorageService
         string fileExtension,
         byte[] content,
         CancellationToken cancellationToken = default);
+
+    Task<byte[]?> ReadPrivateFileAsync(
+        string relativePath,
+        CancellationToken cancellationToken = default);
 }

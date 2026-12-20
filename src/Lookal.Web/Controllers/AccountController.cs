@@ -126,13 +126,29 @@ public class AccountController : Controller
             return RedisplayLogin(model);
         }
 
-        var result = await _signInManager.PasswordSignInAsync(
-            phone, model.Password, isPersistent: false, lockoutOnFailure: true);
+        var user = await _signInManager.UserManager.FindByNameAsync(phone);
+        if (user is null)
+        {
+            ModelState.AddModelError(string.Empty, ErrorMessages.LoginFailed);
+            return RedisplayLogin(model);
+        }
 
-        if (result.Succeeded)
+        var check = await _signInManager.CheckPasswordSignInAsync(
+            user, model.Password, lockoutOnFailure: true);
+
+        if (check.Succeeded)
+        {
+            if (user.Status == AccountStatus.Suspended)
+            {
+                ModelState.AddModelError(string.Empty, TaskErrorMessages.E501);
+                return RedisplayLogin(model);
+            }
+
+            await _signInManager.SignInAsync(user, isPersistent: false);
             return RedirectToAction("Index", "Home");
+        }
 
-        ModelState.AddModelError(string.Empty, result.IsLockedOut
+        ModelState.AddModelError(string.Empty, check.IsLockedOut
             ? "Too many failed attempts. Wait a few minutes and try again."
             : ErrorMessages.LoginFailed);
 

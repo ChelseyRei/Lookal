@@ -89,6 +89,29 @@ public sealed class CommunityService : ICommunityService
             .ToListAsync(cancellationToken);
     }
 
+    // kinukuha lahat ng communities (active at inactive) pra sa admin management screen
+    public async Task<IReadOnlyList<CommunitySummaryDto>> GetAllCommunitiesForAdminAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.Set<Community>()
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .Select(c => ToSummary(c))
+            .ToListAsync(cancellationToken);
+    }
+
+    // hanap ng community by id pra sa admin edit form
+    public async Task<CommunitySummaryDto?> GetByIdAsync(
+        Guid communityId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.Set<Community>()
+            .AsNoTracking()
+            .Where(c => c.Id == communityId)
+            .Select(c => ToSummary(c))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     // hanap ng community gamit ung invite code (case-insensitive kasi naka uppercase sa db)
     public async Task<CommunitySummaryDto?> FindByInviteCodeAsync(
         string inviteCode,

@@ -10,10 +10,12 @@ namespace Lookal.Web.Controllers;
 public sealed class AdminController : AuthenticatedControllerBase
 {
     private readonly IAdminService _admin;
+    private readonly IFileStorageService _storage;
 
-    public AdminController(IAdminService admin)
+    public AdminController(IAdminService admin, IFileStorageService storage)
     {
         _admin = admin;
+        _storage = storage;
     }
 
     // get: /admin/verifications - queue ng pending helper id verification submissions
@@ -22,6 +24,45 @@ public sealed class AdminController : AuthenticatedControllerBase
     {
         var pending = await _admin.GetPendingVerificationsAsync(cancellationToken);
         return View(new AdminDashboardVm { PendingVerifications = pending });
+    }
+
+    // get: /admin/verificationfile?submissionId=...&kind=id|selfie - admin-only private image stream
+    [HttpGet]
+    public async Task<IActionResult> VerificationFile(
+        Guid submissionId,
+        string kind,
+        CancellationToken cancellationToken)
+    {
+        var isId = string.Equals(kind, "id", StringComparison.OrdinalIgnoreCase);
+        var isSelfie = string.Equals(kind, "selfie", StringComparison.OrdinalIgnoreCase);
+        if (!isId && !isSelfie)
+            return BadRequest();
+
+        var submission = await _admin.GetVerificationSubmissionByIdAsync(submissionId, cancellationToken);
+        if (submission is null)
+            return NotFound();
+
+        var relativePath = isId ? submission.IdPhotoPath : submission.SelfiePath;
+        var extension = Path.GetExtension(relativePath).ToLowerInvariant();
+        var contentType = extension switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            _ => null
+        };
+
+        if (contentType is null)
+            return NotFound();
+
+        var bytes = await _storage.ReadPrivateFileAsync(relativePath, cancellationToken);
+        if (bytes is null)
+            return NotFound();
+
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        return File(bytes, contentType);
     }
 
     // post: /admin/approveverification/{submissionId} - approve id ng helper

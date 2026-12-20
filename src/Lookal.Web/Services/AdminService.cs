@@ -47,6 +47,28 @@ public sealed class AdminService : IAdminService
             .ToListAsync(cancellationToken);
     }
 
+    // kinukuha ung isang verification submission by id pra sa admin-only private file preview
+    public async Task<VerificationSubmissionDto?> GetVerificationSubmissionByIdAsync(
+        Guid submissionId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.Set<VerificationSubmission>()
+            .AsNoTracking()
+            .Where(v => v.Id == submissionId)
+            .Select(v => new VerificationSubmissionDto(
+                v.Id,
+                v.UserId,
+                v.User != null ? v.User.FullName : string.Empty,
+                v.IdPhotoPath,
+                v.SelfiePath,
+                v.Status,
+                v.ReviewedById,
+                v.ReviewedAtUtc,
+                v.RejectionReason,
+                v.CreatedAtUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     // approve id verification - iuupdate pareho ung submission at user.verificationstatus + magsesend ng notification
     public async Task<ServiceResult<VerificationSubmissionDto>> ApproveVerificationAsync(
         Guid submissionId,
@@ -173,6 +195,12 @@ public sealed class AdminService : IAdminService
 
         if (!result.Succeeded)
             return ServiceResult<ReportDto>.Fail(result.Errors);
+
+        _db.Set<Notification>().Add(new Notification(
+            report.ReporterId,
+            NotificationType.ReportResolved,
+            $"Your report has been reviewed and resolved ({report.Status}).",
+            utcNow));
 
         await _db.SaveChangesAsync(cancellationToken);
 

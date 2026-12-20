@@ -52,7 +52,11 @@ public sealed record RequestDetailDto(
     DateTime? ConfirmedAtUtc,
     DateTime? DeliveredAtUtc,
     DateTime? CompletedAtUtc,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    bool RequesterConfirmedPayment = false,
+    bool HelperConfirmedPayment = false,
+    bool IsPaymentFullyConfirmed = false,
+    bool CurrentUserHasRated = false);
 
 public sealed record TaskValidationError(
     string Code,
