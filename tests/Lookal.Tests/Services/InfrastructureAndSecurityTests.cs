@@ -16,12 +16,16 @@ public class InfrastructureAndSecurityTests
 {
     private static readonly DateTime BaseUtc = new(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc);
 
-    private static ServiceProvider CreateSeedServiceProvider()
+    private static ServiceProvider CreateSeedServiceProvider(IDictionary<string, string?>? configValues = null)
     {
         var dbName = $"lookal_seed_test_{Guid.NewGuid():N}";
+        var configBuilder = new ConfigurationBuilder();
+        if (configValues is not null)
+            configBuilder.AddInMemoryCollection(configValues);
+
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton<IConfiguration>(configBuilder.Build());
         services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
         services.AddIdentityCore<ApplicationUser>()
             .AddRoles<IdentityRole<Guid>>()
@@ -70,9 +74,12 @@ public class InfrastructureAndSecurityTests
     }
 
     [Test]
-    public async Task DbInitializer_InDevelopment_SeedsAdminAndCommunitiesIdempotently()
+    public async Task DbInitializer_InDevelopment_WithConfiguredPassword_SeedsAdminAndCommunitiesIdempotently()
     {
-        await using var provider = CreateSeedServiceProvider();
+        await using var provider = CreateSeedServiceProvider(new Dictionary<string, string?>
+        {
+            ["Seed:AdminPassword"] = "TestSeedAdmin123!"
+        });
         var env = new TestWebHostEnvironment { EnvironmentName = "Development" };
 
         await DbInitializer.SeedAsync(provider, env);
@@ -93,6 +100,24 @@ public class InfrastructureAndSecurityTests
 
         var communities = await db.Set<Community>().OrderBy(c => c.InviteCode).ToListAsync();
         Assert.That(communities.Select(c => c.InviteCode), Is.EqualTo(new[] { "KAP-01", "RIVER-01" }));
+    }
+
+    [Test]
+    public async Task DbInitializer_InDevelopment_WithoutConfiguredPassword_SkipsAdminButSeedsRoleAndCommunities()
+    {
+        // pag wla seed:adminpassword sa config, skip lng ung admin seeding pra wla hardcoded password
+        await using var provider = CreateSeedServiceProvider();
+        var env = new TestWebHostEnvironment { EnvironmentName = "Development" };
+
+        await DbInitializer.SeedAsync(provider, env);
+
+        using var scope = provider.CreateScope();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        Assert.That(await roleManager.RoleExistsAsync(DbInitializer.AdminRoleName), Is.True);
+        Assert.That(await db.Users.CountAsync(), Is.EqualTo(0));
+        Assert.That(await db.Set<Community>().CountAsync(), Is.EqualTo(2));
     }
 
     [Test]

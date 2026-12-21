@@ -26,8 +26,6 @@ public class AccountController : Controller
         _signInManager = signInManager;
     }
 
-    // ---------- Registration ----------
-
     [HttpGet]
     public IActionResult Register() => View(new RegisterViewModel());
 
@@ -49,8 +47,6 @@ public class AccountController : Controller
         TempData[PendingKey] = JsonSerializer.Serialize(start.Pending);
         return RedirectToAction(nameof(VerifyOtp));
     }
-
-    // ---------- OTP verification ----------
 
     [HttpGet]
     public IActionResult VerifyOtp()
@@ -107,8 +103,6 @@ public class AccountController : Controller
         return RedirectToAction(nameof(VerifyOtp));
     }
 
-    // ---------- Login and logout ----------
-
     [HttpGet]
     public IActionResult Login() => View(new LoginViewModel());
 
@@ -145,7 +139,7 @@ public class AccountController : Controller
             }
 
             await _signInManager.SignInAsync(user, isPersistent: false);
-            return RedirectToAction("Index", "Home");
+            return RedirectToAction("Index", "Requests");
         }
 
         ModelState.AddModelError(string.Empty, check.IsLockedOut
@@ -163,8 +157,6 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
-    // ---------- Pages after login ----------
-
     [Authorize]
     public IActionResult JoinCommunity() => View();
     
@@ -177,8 +169,6 @@ public class AccountController : Controller
         ViewData["NavActive"] = "profile";
         return View();
     }
-
-    // ---------- Helpers ----------
 
     // Reads the pending registration without removing it, so it survives the next request.
     private PendingRegistration? PeekPending()

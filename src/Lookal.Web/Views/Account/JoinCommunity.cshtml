@@ -46,6 +46,7 @@
 </p>
 
 <form asp-controller="Communities" asp-action="Join" method="post">
+    <input type="hidden" name="fromOnboarding" value="true" />
     <div class="field">
         <label class="label" for="InviteCode">Community invite code</label>
         <input class="input" id="InviteCode" name="InviteCode" type="text" maxlength="32" autocomplete="off"

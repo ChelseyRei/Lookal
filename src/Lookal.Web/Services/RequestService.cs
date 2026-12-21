@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 namespace Lookal.Web.Services;
 
 // implementation ng irequestservice - dto ung core business logic ng errands, feed queries, at concurrency handling
-// gumagamit ng _db.set<t>() pra gumana agad kahit di pa natin ginagalaw ung appdbcontext.cs ng teammates
 public sealed class RequestService : IRequestService
 {
     public const int MaxActiveHelperTasks = 3;
@@ -213,10 +212,11 @@ public sealed class RequestService : IRequestService
             .ToList();
     }
 
-    // detalye ng isang request: asnotracking kasi read-only lng, tapos tinatago ung exactaddress at coords kung di pa confirmed helper/requester
+    // detalye ng isang request: may community/block access check, at nakatago ung exactaddress at coords kung di pa confirmed
     public async Task<RequestDetailDto?> GetRequestByIdAsync(
         Guid requestId,
         Guid viewerUserId,
+        bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
         var request = await _db.Set<ErrandRequest>()
@@ -230,6 +230,32 @@ public sealed class RequestService : IRequestService
 
         if (request is null)
             return null;
+
+        var isParticipant = viewerUserId == request.RequesterId
+            || (request.HelperId.HasValue && viewerUserId == request.HelperId.Value);
+
+        // bawal silipin ng non-member ng community o ng naka-block na user (pwera lng kung participant o admin)
+        if (!isAdmin && !isParticipant)
+        {
+            var viewer = await _db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == viewerUserId)
+                .Select(u => new { u.CommunityId, u.Status })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (viewer is null || viewer.Status == AccountStatus.Suspended || viewer.CommunityId != request.CommunityId)
+                return null;
+
+            var isBlocked = await _db.Set<UserBlock>()
+                .AsNoTracking()
+                .AnyAsync(b =>
+                    (b.BlockerId == viewerUserId && b.BlockedId == request.RequesterId) ||
+                    (b.BlockerId == request.RequesterId && b.BlockedId == viewerUserId),
+                    cancellationToken);
+
+            if (isBlocked)
+                return null;
+        }
 
         var revealExactLocation = request.CanViewExactAddress(viewerUserId);
         var maskedLat = request.Community?.CenterLat ?? ErrandRequest.MaskCoordinate(request.Lat);
@@ -266,6 +292,18 @@ public sealed class RequestService : IRequestService
             helperConfirmedPayment,
             isPaymentFullyConfirmed,
             currentUserHasRated);
+    }
+
+    // read-only lookup ng verification status pra alam ng feed kung ipapakita pa ung verify banner
+    public async Task<VerificationStatus> GetUserVerificationStatusAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.VerificationStatus)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<RequestSummaryDto>> GetRequesterRequestsAsync(

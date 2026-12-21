@@ -164,6 +164,16 @@ internal static class ModerationTargetResolver
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
+        // pag chat message ung nireport, ung senderid ng message ung target user ng warn/suspend
+        if (report.TargetType == ReportTargetType.Message)
+        {
+            return await db.Set<Message>()
+                .AsNoTracking()
+                .Where(m => m.Id == report.TargetId)
+                .Select(m => (Guid?)m.SenderId)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
         return null;
     }
 }

@@ -30,8 +30,16 @@ builder.Services
 
 builder.Services.AddScoped<AccountService>();
 
-// TODO: replace with Firebase Authentication before release.
-builder.Services.AddScoped<IOtpService, DevelopmentOtpService>();
+// dev-only ung developmentotpservice pra di tahimik na ma-reject lahat ng otp sa production
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddScoped<IOtpService, DevelopmentOtpService>();
+}
+else
+{
+    throw new InvalidOperationException(
+        "No production IOtpService is configured. Register a real SMS/OTP provider before running outside Development.");
+}
 
 builder.Services.AddLookalTaskEngine();
 
@@ -56,7 +64,18 @@ app.MapControllerRoute(
 
 if (!EF.IsDesignTime)
 {
-    await DbInitializer.SeedAsync(app.Services, app.Environment);
+    try
+    {
+        await DbInitializer.SeedAsync(app.Services, app.Environment);
+    }
+    catch (Exception ex)
+    {
+        // iwas crash agad sa startup pag di pa naka-migrate o offline ung local postgres
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
+        logger.LogError(
+            ex,
+            "Database seeding failed on startup. Confirm PostgreSQL is running and apply migrations with: dotnet ef database update --project src/Lookal.Web");
+    }
 }
 
 app.Run();

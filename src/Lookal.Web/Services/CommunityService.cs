@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 namespace Lookal.Web.Services;
 
 // implementation ng icommunityservice - dto ung create, lookup, join, at admin update/deactivate ng communities
-// gumagamit ng _db.set<community>() pra di muna galawin ung appdbcontext.cs ng teammates
 public sealed class CommunityService : ICommunityService
 {
     private readonly AppDbContext _db;
@@ -72,7 +71,15 @@ public sealed class CommunityService : ICommunityService
         }
 
         _db.Set<Community>().Add(community);
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            // salo ng concurrent unique-constraint error sa name o invitecode
+            return MapUniqueConstraintError(ex);
+        }
 
         return ServiceResult<Community>.Ok(community);
     }
@@ -215,8 +222,36 @@ public sealed class CommunityService : ICommunityService
             return ServiceResult<Community>.Fail("VALIDATION", ex.ParamName ?? string.Empty, ex.Message);
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            return MapUniqueConstraintError(ex);
+        }
+
         return ServiceResult<Community>.Ok(community);
+    }
+
+    // tinutukoy kung invite code o community name ung nag-conflict sa unique index ng db
+    private static ServiceResult<Community> MapUniqueConstraintError(DbUpdateException ex)
+    {
+        var details = ex.InnerException?.Message ?? ex.Message;
+
+        if (details.Contains("IX_Communities_InviteCode", StringComparison.OrdinalIgnoreCase) ||
+            details.Contains("InviteCode", StringComparison.OrdinalIgnoreCase))
+        {
+            return ServiceResult<Community>.Fail("DUPLICATE_CODE", nameof(CreateCommunityDto.InviteCode), "This invite code is already in use.");
+        }
+
+        if (details.Contains("IX_Communities_Name", StringComparison.OrdinalIgnoreCase) ||
+            details.Contains("Name", StringComparison.OrdinalIgnoreCase))
+        {
+            return ServiceResult<Community>.Fail("DUPLICATE_NAME", nameof(CreateCommunityDto.Name), "A community with this name already exists.");
+        }
+
+        return ServiceResult<Community>.Fail("DUPLICATE", string.Empty, "Community name or invite code is already in use.");
     }
 
     // admin deactivate - ginagamit ung encapsulated deactivate() method ng entity

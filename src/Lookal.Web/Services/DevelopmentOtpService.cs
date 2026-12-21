@@ -3,9 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Lookal.Web.Services;
 
-// TODO: replace with Firebase Authentication before release.
-// This stub sends no SMS. It accepts one fixed test code, and only in the Development environment.
-// Outside Development, every code is rejected.
+// dev-only otp stub: wla totoong sms, 123456 lng tinatanggap sa development environment
 public sealed class DevelopmentOtpService : IOtpService
 {
     private const string TestCode = "123456";

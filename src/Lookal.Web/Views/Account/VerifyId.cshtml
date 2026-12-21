@@ -38,6 +38,7 @@
 <p class="subtitle">An admin reviews your ID and selfie. You can browse requests while you wait, but you need to be verified to accept one.</p>
 
 <form asp-controller="Verification" asp-action="Submit" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="fromOnboarding" value="true" />
     <div class="field">
         <span class="label">Government ID</span>
         <label class="upload">

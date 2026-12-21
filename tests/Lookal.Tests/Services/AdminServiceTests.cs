@@ -1,4 +1,4 @@
-﻿using Lookal.Tests.Helpers;
+using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.Services.Moderation;
@@ -129,5 +129,46 @@ public class AdminServiceTests
         Assert.That(result.Succeeded, Is.True);
         Assert.That(request.Status, Is.EqualTo(RequestStatus.Cancelled));
         Assert.That(report.Status, Is.EqualTo(ReportStatus.Removed));
+    }
+
+    [Test]
+    public async Task ModerateReportAsync_OnMessageReport_WarnAndSuspendResolveMessageSender()
+    {
+        // test ng message report moderation pra siguradong nahahanap ung sender ng chat message
+        await using var db = TestAppDbContext.CreateInMemory();
+        var adminId = Guid.NewGuid();
+        var reporterId = Guid.NewGuid();
+        var sender = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "+639178888888",
+            PhoneNumber = "+639178888888",
+            FullName = "Rude Sender",
+            DateOfBirth = new DateOnly(1993, 4, 4)
+        };
+        var message = new Message(Guid.NewGuid(), sender.Id, "Abusive chat message", BaseUtc);
+        var warnReport = new Report(reporterId, ReportTargetType.Message, message.Id, "Harassment in chat", createdAtUtc: BaseUtc);
+        var suspendReport = new Report(Guid.NewGuid(), ReportTargetType.Message, message.Id, "Threats in chat", createdAtUtc: BaseUtc);
+
+        db.Users.Add(sender);
+        db.Set<Message>().Add(message);
+        db.Set<Report>().AddRange(warnReport, suspendReport);
+        await db.SaveChangesAsync();
+
+        var service = CreateAdminService(db);
+
+        var warnRes = await service.ModerateReportAsync(warnReport.Id, adminId, ReportStatus.Warned, "Keep chat respectful.");
+        Assert.That(warnRes.Succeeded, Is.True);
+        Assert.That(warnReport.Status, Is.EqualTo(ReportStatus.Warned));
+
+        var suspendRes = await service.ModerateReportAsync(suspendReport.Id, adminId, ReportStatus.Suspended);
+        Assert.That(suspendRes.Succeeded, Is.True);
+        Assert.That(sender.Status, Is.EqualTo(AccountStatus.Suspended));
+        Assert.That(suspendReport.Status, Is.EqualTo(ReportStatus.Suspended));
+
+        var senderWarnings = db.Set<Notification>()
+            .Where(n => n.UserId == sender.Id && n.Type == NotificationType.AccountWarning)
+            .ToList();
+        Assert.That(senderWarnings, Has.Count.EqualTo(2));
     }
 }

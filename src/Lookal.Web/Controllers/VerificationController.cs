@@ -14,17 +14,27 @@ public sealed class VerificationController : AuthenticatedControllerBase
         _verification = verification;
     }
 
-    // get: /verification - form pra mag-upload ng government id at selfie
     [HttpGet]
     public IActionResult Index() => View(new SubmitVerificationVm());
 
-    // post: /verification/submit - binabasa ung iformfile bytes tapos pinapasa sa verificationservice pra sa e-401 check
+    // kapag galing sa onboarding (step 4), babalik sa account/verifyid pag error pra di maligaw sa ibang layout
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Submit(SubmitVerificationVm model, CancellationToken cancellationToken)
+    public async Task<IActionResult> Submit(
+        SubmitVerificationVm model,
+        bool fromOnboarding = false,
+        CancellationToken cancellationToken = default)
     {
         if (!ModelState.IsValid || model.IdPhoto is null || model.Selfie is null)
+        {
+            if (fromOnboarding)
+            {
+                TempData["Error"] = TaskErrorMessages.E401;
+                return RedirectToAction("VerifyId", "Account");
+            }
+
             return View("Index", model);
+        }
 
         var idFile = await ReadUploadedFileAsync(model.IdPhoto, cancellationToken);
         var selfieFile = await ReadUploadedFileAsync(model.Selfie, cancellationToken);
@@ -36,6 +46,12 @@ public sealed class VerificationController : AuthenticatedControllerBase
 
         if (!result.Succeeded)
         {
+            if (fromOnboarding)
+            {
+                SetTempDataError(result.Errors);
+                return RedirectToAction("VerifyId", "Account");
+            }
+
             AddServiceErrorsToModelState(result.Errors);
             return View("Index", model);
         }

@@ -1,3 +1,4 @@
+using Lookal.Web.Data;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -5,8 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Lookal.Web.Controllers;
 
-// admin-only controller - naka [authorize(roles = "admin")] lahat ng actions at iadminservice lng ung dependency
-[Authorize(Roles = "Admin")]
+// admin-only controller - naka [authorize(roles = admin)] lahat ng actions
+[Authorize(Roles = DbInitializer.AdminRoleName)]
 public sealed class AdminController : AuthenticatedControllerBase
 {
     private readonly IAdminService _admin;
@@ -18,7 +19,6 @@ public sealed class AdminController : AuthenticatedControllerBase
         _storage = storage;
     }
 
-    // get: /admin/verifications - queue ng pending helper id verification submissions
     [HttpGet]
     public async Task<IActionResult> Verifications(CancellationToken cancellationToken)
     {
@@ -26,7 +26,7 @@ public sealed class AdminController : AuthenticatedControllerBase
         return View(new AdminDashboardVm { PendingVerifications = pending });
     }
 
-    // get: /admin/verificationfile?submissionId=...&kind=id|selfie - admin-only private image stream
+    // admin-only stream ng private id/selfie file (naka no-store header pra di ma-cache ng browser)
     [HttpGet]
     public async Task<IActionResult> VerificationFile(
         Guid submissionId,
@@ -65,7 +65,6 @@ public sealed class AdminController : AuthenticatedControllerBase
         return File(bytes, contentType);
     }
 
-    // post: /admin/approveverification/{submissionId} - approve id ng helper
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ApproveVerification(Guid submissionId, CancellationToken cancellationToken)
@@ -79,7 +78,6 @@ public sealed class AdminController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Verifications));
     }
 
-    // post: /admin/rejectverification - reject id ng helper na may reason
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RejectVerification(ReviewVerificationVm model, CancellationToken cancellationToken)
@@ -104,7 +102,6 @@ public sealed class AdminController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Verifications));
     }
 
-    // get: /admin/reports - queue ng open safety/abuse reports
     [HttpGet]
     public async Task<IActionResult> Reports(CancellationToken cancellationToken)
     {
@@ -112,7 +109,7 @@ public sealed class AdminController : AuthenticatedControllerBase
         return View(new AdminDashboardVm { OpenReports = openReports });
     }
 
-    // post: /admin/moderatereport - dismiss, warn, suspend, o remove gamit polymorphic moderation handlers
+    // dismiss, warn, suspend, o remove gamit polymorphic moderation handlers
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ModerateReport(ModerateReportVm model, CancellationToken cancellationToken)

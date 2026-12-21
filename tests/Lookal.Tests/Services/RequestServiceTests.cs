@@ -427,4 +427,40 @@ public class RequestServiceTests
         Assert.That(notifications.Any(n => n.UserId == requester.Id && n.Type == NotificationType.TaskDelivered && n.Body.Contains("automatically confirmed")), Is.True);
         Assert.That(notifications.Any(n => n.UserId == helper.Id && n.Type == NotificationType.TaskDelivered && n.Body.Contains("automatically confirmed")), Is.True);
     }
+
+    [Test]
+    public async Task GetRequestByIdAsync_DeniesNonMembersAndBlockedUsers_ButAllowsAdmins()
+    {
+        // test ng community at block privacy check sa request details
+        await using var db = TestAppDbContext.CreateInMemory();
+        var commA = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
+        var commB = new Community("Kapitolyo", 14.57, 121.05, 2.0, "KAP-01", BaseUtc);
+
+        var requester = CreateUser("+639171111111", "Ana", commA.Id);
+        var sameCommMember = CreateUser("+639172222222", "Ben", commA.Id);
+        var otherCommUser = CreateUser("+639173333333", "Carl", commB.Id);
+        var blockedByRequester = CreateUser("+639174444444", "Dan", commA.Id);
+        var blockerViewer = CreateUser("+639175555555", "Eli", commA.Id);
+        var adminUser = CreateUser("+639179999999", "Admin", null);
+
+        var request = new ErrandRequest(
+            requester.Id, commA.Id, "Buy bread", "Pandesal from bakery",
+            RequestCategory.Groceries, 14.60, 120.99, BaseUtc.AddHours(3), 50m, createdAtUtc: BaseUtc);
+
+        db.Set<Community>().AddRange(commA, commB);
+        db.Users.AddRange(requester, sameCommMember, otherCommUser, blockedByRequester, blockerViewer, adminUser);
+        db.Set<ErrandRequest>().Add(request);
+        db.Set<UserBlock>().AddRange(
+            new UserBlock(requester.Id, blockedByRequester.Id, BaseUtc),
+            new UserBlock(blockerViewer.Id, requester.Id, BaseUtc));
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(5)));
+
+        Assert.That(await service.GetRequestByIdAsync(request.Id, sameCommMember.Id), Is.Not.Null);
+        Assert.That(await service.GetRequestByIdAsync(request.Id, otherCommUser.Id), Is.Null);
+        Assert.That(await service.GetRequestByIdAsync(request.Id, blockedByRequester.Id), Is.Null);
+        Assert.That(await service.GetRequestByIdAsync(request.Id, blockerViewer.Id), Is.Null);
+        Assert.That(await service.GetRequestByIdAsync(request.Id, adminUser.Id, isAdmin: true), Is.Not.Null);
+    }
 }

@@ -35,8 +35,7 @@ public sealed class AccountService
         _otp = otp;
     }
 
-    // Registration steps 2 to 3: format check, duplicate check, then send the code.
-    // Nothing is written to the database here.
+    // Validates mobile format and uniqueness, hashes the password, and sends an OTP without saving yet.
     public async Task<RegistrationStart> StartRegistrationAsync(RegisterViewModel model)
     {
         // E-102: the number must be a valid Philippine mobile number.
@@ -62,7 +61,7 @@ public sealed class AccountService
         return new RegistrationStart(pending);
     }
 
-    // Registration step 7: runs after the code is verified.
+    // Persists the new account after the OTP code has been confirmed.
     public async Task<(ApplicationUser User, IdentityResult Result)> CreateAccountAsync(PendingRegistration pending)
     {
         var user = new ApplicationUser

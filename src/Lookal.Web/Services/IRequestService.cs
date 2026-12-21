@@ -24,6 +24,11 @@ public interface IRequestService
     Task<RequestDetailDto?> GetRequestByIdAsync(
         Guid requestId,
         Guid viewerUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default);
+
+    Task<VerificationStatus> GetUserVerificationStatusAsync(
+        Guid userId,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RequestSummaryDto>> GetRequesterRequestsAsync(

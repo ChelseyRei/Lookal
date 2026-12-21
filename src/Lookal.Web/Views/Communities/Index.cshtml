@@ -34,12 +34,12 @@
     </form>
 </section>
 
-<h2 class="card-title mt-4">Active communities</h2>
+<h2 class="card-title mt-4">@(isAdmin ? "All communities" : "Active communities")</h2>
 
 @if (Model.Communities.Count == 0)
 {
     <section class="card mt-3">
-    <p class="card-meta mt-0">No active communities are available right now.</p>
+        <p class="card-meta mt-0">@(isAdmin ? "No communities have been created yet." : "No active communities are available right now.")</p>
     @if (isAdmin)
         {
             <div class="mt-3">
@@ -67,8 +67,7 @@ else
                         Center: @community.CenterLat.ToString("0.####"), @community.CenterLng.ToString("0.####")
                     </p>
                     <div class="card-foot">
-                        <span class="hint m-0">Created @DateTime.SpecifyKind(community.CreatedAtUtc,
-                DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy")</span>
+                        <span class="hint m-0">Created @TimeFormatHelper.FormatManilaDate(community.CreatedAtUtc)</span>
                         <form asp-controller="Communities" asp-action="ToggleActive" asp-route-id="@community.Id" method="post"
                             class="m-0">
                             <input type="hidden" name="activate" value="@(!community.IsActive ? "true" : "false")" />

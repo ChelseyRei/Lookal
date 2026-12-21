@@ -14,7 +14,6 @@ public sealed class RatingsController : AuthenticatedControllerBase
         _ratings = ratings;
     }
 
-    // post: /ratings/submit - magsusubmit ng 1-5 stars rating within 7 days after completion
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Submit(SubmitRatingVm model, CancellationToken cancellationToken)
@@ -38,7 +37,6 @@ public sealed class RatingsController : AuthenticatedControllerBase
         return RedirectToAction("Details", "Requests", new { id = model.RequestId });
     }
 
-    // get: /ratings/reputation/{userId?} - reputation summary ng sarili o ng ibang user (average rating, tasks, tier)
     [HttpGet]
     public async Task<IActionResult> Reputation(Guid? userId, CancellationToken cancellationToken)
     {

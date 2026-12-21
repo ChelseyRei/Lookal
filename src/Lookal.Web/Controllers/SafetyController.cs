@@ -14,7 +14,6 @@ public sealed class SafetyController : AuthenticatedControllerBase
         _safety = safety;
     }
 
-    // post: /safety/report - magsusubmit ng safety report sa isang user o request
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Report(SubmitReportVm model, string? returnUrl, CancellationToken cancellationToken)
@@ -38,7 +37,6 @@ public sealed class SafetyController : AuthenticatedControllerBase
         return LocalRedirectOrHome(returnUrl);
     }
 
-    // post: /safety/block/{blockedUserId} - ibblock ung isang user pra di na makita sa feed/matching
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Block(Guid blockedUserId, CancellationToken cancellationToken)
@@ -52,7 +50,6 @@ public sealed class SafetyController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Blocked));
     }
 
-    // post: /safety/unblock/{blockedUserId} - ia-unblock ung user (idempotent)
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Unblock(Guid blockedUserId, CancellationToken cancellationToken)
@@ -66,7 +63,6 @@ public sealed class SafetyController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Blocked));
     }
 
-    // get: /safety/blocked - listahan ng mga naka-block na account ng logged-in user
     [HttpGet]
     public async Task<IActionResult> Blocked(CancellationToken cancellationToken)
     {

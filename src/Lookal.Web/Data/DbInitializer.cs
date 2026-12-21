@@ -10,7 +10,6 @@ public static class DbInitializer
     public const string AdminRoleName = "Admin";
 
     private const string DefaultAdminPhone = "+639170000001";
-    private const string DefaultAdminPassword = "LookalAdmin123!";
     private const string DefaultAdminFullName = "Lookal Administrator";
 
     private static readonly (string Name, double CenterLat, double CenterLng, double RadiusKm, string InviteCode)[] SampleCommunities =
@@ -59,11 +58,17 @@ public static class DbInitializer
         IConfiguration configuration,
         ILogger logger)
     {
+        // kinukuha ung admin password mula sa user secrets/config pra wla hardcoded password sa repo
+        var adminPassword = configuration["Seed:AdminPassword"];
+        if (string.IsNullOrWhiteSpace(adminPassword))
+        {
+            logger.LogWarning(
+                "Skipping development admin seeding because 'Seed:AdminPassword' is not set. Run: dotnet user-secrets set \"Seed:AdminPassword\" \"<your-password>\" --project src/Lookal.Web");
+            return;
+        }
+
         var rawPhone = configuration["Seed:AdminPhone"];
         var adminPhone = AccountService.NormalizePhone(rawPhone) ?? DefaultAdminPhone;
-        var adminPassword = string.IsNullOrWhiteSpace(configuration["Seed:AdminPassword"])
-            ? DefaultAdminPassword
-            : configuration["Seed:AdminPassword"]!;
         var adminFullName = string.IsNullOrWhiteSpace(configuration["Seed:AdminFullName"])
             ? DefaultAdminFullName
             : configuration["Seed:AdminFullName"]!.Trim();
