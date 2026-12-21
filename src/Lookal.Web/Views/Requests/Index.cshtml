@@ -1,0 +1,112 @@
+@model Lookal.Web.ViewModels.RequestFeedVm
+@{
+    ViewData["Title"] = "Nearby requests";
+
+    string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "?";
+
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 1
+        ? parts[0][0].ToString().ToUpperInvariant()
+        : $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}";
+    }
+
+    DateTime ToPht(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8);
+}
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">Nearby requests</h1>
+        <p class="page-sub">Open requests in your community.</p>
+    </div>
+    <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Create">Post a request</a>
+</div>
+
+<section class="banner" aria-label="Verification reminder">
+    <span class="banner-icon">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="m9 12 2 2 4-4" />
+        </svg>
+    </span>
+    <div class="banner-text">
+        <strong>Verify your ID to accept requests.</strong>
+        <span>You can browse requests while your ID is reviewed.</span>
+    </div>
+    <a class="button button-compact" asp-controller="Verification" asp-action="Index">Verify now</a>
+</section>
+
+<div class="chips-row">
+    <div class="chips" role="navigation" aria-label="Filter by category">
+        <a class="chip @(Model.SelectedCategory is null ? "active" : "")" asp-controller="Requests"
+            asp-action="Index">All</a>
+        @foreach (var category in Enum.GetValues<RequestCategory>())
+        {
+            <a class="chip @(Model.SelectedCategory == category ? "active" : "")" asp-controller="Requests"
+                asp-action="Index" asp-route-category="@category">@category</a>
+        }
+    </div>
+</div>
+
+@if (Model.Requests.Count == 0)
+{
+    <section class="card mt-4">
+    <h2 class="card-title mt-0">No open requests found</h2>
+    <p class="card-meta">
+        @if (Model.SelectedCategory is not null)
+            {
+                <span>There are no open @Model.SelectedCategory requests in your community right now.</span>
+            }
+            else
+            {
+                <span>There are no open requests in your community yet, or you haven't joined a community.</span>
+            }
+        </p>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Create">Post a request</a>
+            <a class="button button-secondary button-compact" asp-controller="Communities" asp-action="Index">Join a
+                community</a>
+            @if (Model.SelectedCategory is not null)
+            {
+                <a class="button-outline" asp-controller="Requests" asp-action="Index">Show all categories</a>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="cards">
+    @foreach (var item in Model.Requests)
+        {
+            <article class="card">
+                <div class="card-top">
+                    <span class="tag">@item.Category</span>
+                    <span class="status status-open">@item.Status</span>
+                </div>
+                <h2 class="card-title">@item.Title</h2>
+                <p class="card-meta">
+                    Due @ToPht(item.DeadlineUtc).ToString("MMM d, yyyy · h:mm tt") PHT
+                    @if (item.ItemBudget.HasValue)
+                    {
+                        <span> · Est. item budget &#8369;@item.ItemBudget.Value.ToString("N2")</span>
+                    }
+                </p>
+                <div class="card-foot">
+                    <div class="poster">
+                        <span class="poster-initials">@GetInitials(item.RequesterName)</span>
+                        <a asp-controller="Ratings" asp-action="Reputation"
+                            asp-route-userId="@item.RequesterId">@item.RequesterName</a>
+                    </div>
+                    <div class="card-action">
+                        <span class="fee">&#8369;@item.Fee.ToString("N2")</span>
+                        <a class="button-outline" asp-controller="Requests" asp-action="Details" asp-route-id="@item.Id">View
+                            details</a>
+                    </div>
+                </div>
+            </article>
+        }
+    </section>
+}
