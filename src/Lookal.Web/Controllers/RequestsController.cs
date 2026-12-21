@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Lookal.Web.Controllers;
 
-// inheritance + abstraction - nagmamana sa authenticatedcontrollerbase at irequestservice lng ung naka-inject (wla appdbcontext)
+// inheritance + srp + dip - http at viewmodel binding lng dto, nasa irequestservice ung business rules (wla appdbcontext)
 public sealed class RequestsController : AuthenticatedControllerBase
 {
     private readonly IRequestService _requests;

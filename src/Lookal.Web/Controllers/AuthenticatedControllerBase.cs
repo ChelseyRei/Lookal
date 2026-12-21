@@ -5,8 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Lookal.Web.Controllers;
 
-// inheritance - abstract base controller pra sa lahat ng authenticated controllers natin
-// nakalagay dto ung [authorize], currentuserid helper, at error-mapping helpers pra di paulit-ulit
+// inheritance + srp - abstract base controller pra sa shared auth claim at error-mapping helpers ng lahat ng controllers
 [Authorize]
 public abstract class AuthenticatedControllerBase : Controller
 {

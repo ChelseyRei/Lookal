@@ -1,6 +1,6 @@
 namespace Lookal.Web.Services;
 
-// shared helper pra i-convert ung utc timestamps sa philippine time (asia/manila) sa mga views
+// srp - utc to philippine time (asia/manila) conversion lng ung trabaho pra di paulit-ulit sa views
 public static class TimeFormatHelper
 {
     private static readonly TimeZoneInfo ManilaZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila");

@@ -20,7 +20,7 @@ public sealed class AdminService : IAdminService
         _db = db ?? throw new ArgumentNullException(nameof(db));
         ArgumentNullException.ThrowIfNull(moderationHandlers);
 
-        // polymorphism - naka-map lahat ng imoderationactionhandler sa dictionary pra madaling tawagin base sa action
+        // polymorphism + ocp - runtime dictionary dispatch base sa action, wla giant if/else o switch
         _handlers = moderationHandlers.ToDictionary(h => h.Action);
         _timeProvider = timeProvider ?? TimeProvider.System;
     }

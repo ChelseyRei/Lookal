@@ -28,6 +28,7 @@ public class SuspendedAccountMiddlewareTests
     [Test]
     public async Task InvokeAsync_ActiveUser_PassesThroughToNextMiddleware()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var user = new ApplicationUser
         {
@@ -49,8 +50,11 @@ public class SuspendedAccountMiddlewareTests
         });
 
         var context = BuildContext(user.Id, "/Requests");
+
+        // act
         await middleware.InvokeAsync(context, db);
 
+        // assert
         Assert.That(nextCalled, Is.True);
         Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
     }
@@ -58,6 +62,7 @@ public class SuspendedAccountMiddlewareTests
     [Test]
     public async Task InvokeAsync_SuspendedUserOnProtectedPath_Returns403WithE501AndShortCircuits()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var user = new ApplicationUser
         {
@@ -79,8 +84,11 @@ public class SuspendedAccountMiddlewareTests
         });
 
         var context = BuildContext(user.Id, "/Requests");
+
+        // act
         await middleware.InvokeAsync(context, db);
 
+        // assert
         context.Response.Body.Position = 0;
         using var reader = new StreamReader(context.Response.Body);
         var body = await reader.ReadToEndAsync();
@@ -94,6 +102,7 @@ public class SuspendedAccountMiddlewareTests
     [TestCase("/Account/Login")]
     public async Task InvokeAsync_SuspendedUserOnAuthBypassPaths_AllowsThrough(string path)
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var user = new ApplicationUser
         {
@@ -115,8 +124,11 @@ public class SuspendedAccountMiddlewareTests
         });
 
         var context = BuildContext(user.Id, path);
+
+        // act
         await middleware.InvokeAsync(context, db);
 
+        // assert
         Assert.That(nextCalled, Is.True);
     }
 }

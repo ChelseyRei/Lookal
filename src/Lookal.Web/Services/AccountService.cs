@@ -44,7 +44,9 @@ public sealed class AccountService
             return new RegistrationStart(null, nameof(RegisterViewModel.PhoneNumber), ErrorMessages.E102);
 
         // E-103: one account per mobile number. Checked before any code is sent.
-        var alreadyRegistered = await _userManager.Users.AnyAsync(u => u.PhoneNumber == phone);
+        var alreadyRegistered = await _userManager.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.PhoneNumber == phone);
         if (alreadyRegistered)
             return new RegistrationStart(null, nameof(RegisterViewModel.PhoneNumber), ErrorMessages.E103);
 

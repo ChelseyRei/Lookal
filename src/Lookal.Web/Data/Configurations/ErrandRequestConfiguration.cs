@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Lookal.Web.Data.Configurations;
 
-// ef core fluent api config pra sa requests table
+// srp - hiwalay ung schema rules at indexes ng requests table sa domain model at appdbcontext
 public sealed class ErrandRequestConfiguration : IEntityTypeConfiguration<ErrandRequest>
 {
     public void Configure(EntityTypeBuilder<ErrandRequest> builder)

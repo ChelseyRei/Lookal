@@ -2,7 +2,7 @@ using Lookal.Web.Models;
 
 namespace Lookal.Web.Services.Moderation;
 
-// abstraction + polymorphism - kontrata pra sa bawat moderation action ng admin (dismiss, warn, suspend, remove)
+// abstraction + polymorphism + ocp - kontrata pra sa bawat moderation action (dismiss, warn, suspend, remove)
 // imbes na mahabang switch/if-else sa adminservice, bawat action may sariling handler class
 public interface IModerationActionHandler
 {

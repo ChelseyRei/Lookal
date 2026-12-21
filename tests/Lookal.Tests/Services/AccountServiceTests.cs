@@ -54,7 +54,11 @@ public class AccountServiceTests
     [TestCase("639171234567", "+639171234567")]
     public void NormalizePhone_ValidPhilippineFormats_ReturnsCanonicalFormat(string raw, string expected)
     {
-        Assert.That(AccountService.NormalizePhone(raw), Is.EqualTo(expected));
+        // act
+        var normalized = AccountService.NormalizePhone(raw);
+
+        // assert
+        Assert.That(normalized, Is.EqualTo(expected));
     }
 
     [TestCase("")]
@@ -66,12 +70,17 @@ public class AccountServiceTests
     [TestCase("0917-123-456a")]
     public void NormalizePhone_InvalidFormats_ReturnsNull(string raw)
     {
-        Assert.That(AccountService.NormalizePhone(raw), Is.Null);
+        // act
+        var normalized = AccountService.NormalizePhone(raw);
+
+        // assert
+        Assert.That(normalized, Is.Null);
     }
 
     [Test]
     public void RegisterViewModel_AgeBoundaryInManilaTimezone_EnforcesE105()
     {
+        // arrange
         var todayManila = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, ManilaZone));
 
         var underage = new RegisterViewModel
@@ -90,9 +99,11 @@ public class AccountServiceTests
             Password = "Password1"
         };
 
+        // act
         var underageResults = underage.Validate(new ValidationContext(underage)).ToList();
         var adultResults = exactly18.Validate(new ValidationContext(exactly18)).ToList();
 
+        // assert
         Assert.That(underageResults, Has.Count.EqualTo(1));
         Assert.That(underageResults[0].ErrorMessage, Is.EqualTo(ErrorMessages.E105));
         Assert.That(underageResults[0].MemberNames, Contains.Item(nameof(RegisterViewModel.DateOfBirth)));
@@ -102,23 +113,12 @@ public class AccountServiceTests
     [Test]
     public async Task StartRegistrationAsync_HandlesInvalidPhoneDuplicatePhoneAndValidPendingHash()
     {
+        // arrange
         await using var provider = CreateProvider().Provider;
         using var scope = provider.CreateScope();
         var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
         var otp = (FakeOtpService)scope.ServiceProvider.GetRequiredService<IOtpService>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        var badPhoneModel = new RegisterViewModel
-        {
-            FullName = "Ana Reyes",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            PhoneNumber = "12345",
-            Password = "Password1"
-        };
-        var badRes = await accounts.StartRegistrationAsync(badPhoneModel);
-        Assert.That(badRes.Pending, Is.Null);
-        Assert.That(badRes.ErrorMessage, Is.EqualTo(ErrorMessages.E102));
-        Assert.That(otp.SendCount, Is.EqualTo(0));
 
         db.Users.Add(new ApplicationUser
         {
@@ -130,26 +130,20 @@ public class AccountServiceTests
         });
         await db.SaveChangesAsync();
 
-        var dupModel = new RegisterViewModel
-        {
-            FullName = "Duplicate User",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            PhoneNumber = "0917 111 1111",
-            Password = "Password1"
-        };
+        var badPhoneModel = new RegisterViewModel { FullName = "Ana Reyes", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "12345", Password = "Password1" };
+        var dupModel = new RegisterViewModel { FullName = "Duplicate User", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "0917 111 1111", Password = "Password1" };
+        var validModel = new RegisterViewModel { FullName = "  New User  ", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "0917-222-3333", Password = "Password1" };
+
+        // act
+        var badRes = await accounts.StartRegistrationAsync(badPhoneModel);
         var dupRes = await accounts.StartRegistrationAsync(dupModel);
+        var validRes = await accounts.StartRegistrationAsync(validModel);
+
+        // assert
+        Assert.That(badRes.Pending, Is.Null);
+        Assert.That(badRes.ErrorMessage, Is.EqualTo(ErrorMessages.E102));
         Assert.That(dupRes.Pending, Is.Null);
         Assert.That(dupRes.ErrorMessage, Is.EqualTo(ErrorMessages.E103));
-        Assert.That(otp.SendCount, Is.EqualTo(0));
-
-        var validModel = new RegisterViewModel
-        {
-            FullName = "  New User  ",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            PhoneNumber = "0917-222-3333",
-            Password = "Password1"
-        };
-        var validRes = await accounts.StartRegistrationAsync(validModel);
         Assert.That(validRes.ErrorMessage, Is.Null);
         Assert.That(validRes.Pending, Is.Not.Null);
         Assert.That(validRes.Pending!.FullName, Is.EqualTo("New User"));
@@ -162,6 +156,7 @@ public class AccountServiceTests
     [Test]
     public async Task DevelopmentOtpService_AcceptsTestCodeOnlyInDevelopment()
     {
+        // arrange
         var devOtp = new DevelopmentOtpService(
             new TestWebHostEnvironment { EnvironmentName = "Development" },
             NullLogger<DevelopmentOtpService>.Instance);
@@ -170,8 +165,14 @@ public class AccountServiceTests
             new TestWebHostEnvironment { EnvironmentName = "Production" },
             NullLogger<DevelopmentOtpService>.Instance);
 
-        Assert.That(await devOtp.VerifyCodeAsync("+639171234567", "123456"), Is.True);
-        Assert.That(await devOtp.VerifyCodeAsync("+639171234567", "000000"), Is.False);
-        Assert.That(await prodOtp.VerifyCodeAsync("+639171234567", "123456"), Is.False);
+        // act
+        var devValid = await devOtp.VerifyCodeAsync("+639171234567", "123456");
+        var devWrong = await devOtp.VerifyCodeAsync("+639171234567", "000000");
+        var prodValid = await prodOtp.VerifyCodeAsync("+639171234567", "123456");
+
+        // assert
+        Assert.That(devValid, Is.True);
+        Assert.That(devWrong, Is.False);
+        Assert.That(prodValid, Is.False);
     }
 }

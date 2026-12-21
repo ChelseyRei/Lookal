@@ -1,4 +1,4 @@
-﻿using Lookal.Tests.Helpers;
+using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using NUnit.Framework;
@@ -45,8 +45,10 @@ public class ChatServiceTests
         var (requester, _, _, request) = await SeedRequestAsync(db, confirmHelper: false);
         var service = new ChatService(db, new FixedTimeProvider(BaseUtc.AddMinutes(10)));
 
+        // act
         var result = await service.SendMessageAsync(requester.Id, new SendMessageDto(request.Id, "Hello?"));
 
+        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("CHAT_CLOSED"));
     }
@@ -54,13 +56,16 @@ public class ChatServiceTests
     [Test]
     public async Task SendAndGetMessagesAsync_WhenOutsiderTriesToAccess_ReturnsForbidden()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (_, _, outsider, request) = await SeedRequestAsync(db, confirmHelper: true);
         var service = new ChatService(db, new FixedTimeProvider(BaseUtc.AddMinutes(10)));
 
+        // act
         var sendResult = await service.SendMessageAsync(outsider.Id, new SendMessageDto(request.Id, "Snoop message"));
         var viewResult = await service.GetMessagesAsync(request.Id, outsider.Id);
 
+        // assert
         Assert.That(sendResult.Succeeded, Is.False);
         Assert.That(sendResult.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
         Assert.That(viewResult.Succeeded, Is.False);
@@ -70,6 +75,7 @@ public class ChatServiceTests
     [Test]
     public async Task SendAndGetMessagesAsync_WhenAccepted_AllowsParticipantsInChronologicalOrder()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var (requester, helper, _, request) = await SeedRequestAsync(db, confirmHelper: true);
         var clock = new FixedTimeProvider(BaseUtc.AddMinutes(10));
@@ -79,9 +85,9 @@ public class ChatServiceTests
         await service.SendMessageAsync(requester.Id, new SendMessageDto(request.Id, "On the way na po?"));
         clock.Advance(TimeSpan.FromMinutes(2));
         await service.SendMessageAsync(helper.Id, new SendMessageDto(request.Id, "Yes po, nasa pharmacy na."));
-
         var chat = await service.GetMessagesAsync(request.Id, requester.Id);
 
+        // assert
         Assert.That(chat.Succeeded, Is.True);
         Assert.That(chat.Value, Has.Count.EqualTo(2));
         Assert.That(chat.Value![0].Body, Is.EqualTo("On the way na po?"));
@@ -104,8 +110,10 @@ public class ChatServiceTests
         var after24h = BaseUtc.AddHours(25).AddSeconds(1);
         var service = new ChatService(db, new FixedTimeProvider(after24h));
 
+        // act
         var result = await service.SendMessageAsync(requester.Id, new SendMessageDto(request.Id, "Late message"));
 
+        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("CHAT_EXPIRED"));
     }
@@ -119,8 +127,10 @@ public class ChatServiceTests
         var service = new ChatService(db, new FixedTimeProvider(BaseUtc.AddMinutes(10)));
         await service.SendMessageAsync(requester.Id, new SendMessageDto(request.Id, "Private chat"));
 
+        // act
         var adminView = await service.GetMessagesForAdminAsync(request.Id, Guid.NewGuid());
 
+        // assert
         Assert.That(adminView.Succeeded, Is.False);
         Assert.That(adminView.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
     }
@@ -142,8 +152,10 @@ public class ChatServiceTests
             createdAtUtc: BaseUtc.AddMinutes(15)));
         await db.SaveChangesAsync();
 
+        // act
         var adminView = await service.GetMessagesForAdminAsync(request.Id, Guid.NewGuid());
 
+        // assert
         Assert.That(adminView.Succeeded, Is.True);
         Assert.That(adminView.Value, Has.Count.EqualTo(1));
         Assert.That(adminView.Value![0].Body, Is.EqualTo("Evidence message"));

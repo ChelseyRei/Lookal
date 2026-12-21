@@ -1,6 +1,6 @@
 namespace Lookal.Web.Services.Validation;
 
-// polymorphism - iniikot lng ung lahat ng validation rules dto, kahit magdagdag ng bago di na need baguhin to
+// polymorphism + ocp - iniikot lng ung lahat ng injected rules at runtime, wla mahabang if/else chain
 public sealed class RequestValidator : IRequestValidator
 {
     private readonly IEnumerable<ITaskValidationRule> _rules;

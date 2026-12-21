@@ -43,6 +43,7 @@ public class InfrastructureAndSecurityTests
 
         try
         {
+            // arrange
             var outsideFile = Path.Combine(tempRoot, "outside.txt");
             await File.WriteAllTextAsync(outsideFile, "secret-outside");
 
@@ -52,17 +53,17 @@ public class InfrastructureAndSecurityTests
             var storage = new LocalPrivateFileStorageService(new TestWebHostEnvironment { ContentRootPath = tempRoot });
             byte[] payload = [0xFF, 0xD8, 0xFF, 0xE0, 0x10];
 
+            // act
             var relativePath = await storage.SavePrivateFileAsync("verifications", ".jpg", payload);
-            Assert.That(relativePath, Does.StartWith(Path.Combine("App_Data", "private-uploads", "verifications")));
-
             var readBack = await storage.ReadPrivateFileAsync(relativePath);
-            Assert.That(readBack, Is.EqualTo(payload));
 
+            // assert
+            Assert.That(relativePath, Does.StartWith(Path.Combine("App_Data", "private-uploads", "verifications")));
+            Assert.That(readBack, Is.EqualTo(payload));
             Assert.That(await storage.ReadPrivateFileAsync("App_Data/private-uploads/../../outside.txt"), Is.Null);
             Assert.That(await storage.ReadPrivateFileAsync(outsideFile), Is.Null);
             Assert.That(await storage.ReadPrivateFileAsync("App_Data/private-uploads2/escape.jpg"), Is.Null);
             Assert.That(await storage.ReadPrivateFileAsync("App_Data/private-uploads/verifications/does-not-exist.jpg"), Is.Null);
-
             Assert.ThrowsAsync<ArgumentException>(() => storage.SavePrivateFileAsync("..", ".jpg", payload));
             Assert.ThrowsAsync<ArgumentException>(() => storage.SavePrivateFileAsync("   ", ".jpg", payload));
         }
@@ -76,15 +77,18 @@ public class InfrastructureAndSecurityTests
     [Test]
     public async Task DbInitializer_InDevelopment_WithConfiguredPassword_SeedsAdminAndCommunitiesIdempotently()
     {
+        // arrange
         await using var provider = CreateSeedServiceProvider(new Dictionary<string, string?>
         {
             ["Seed:AdminPassword"] = "TestSeedAdmin123!"
         });
         var env = new TestWebHostEnvironment { EnvironmentName = "Development" };
 
+        // act
         await DbInitializer.SeedAsync(provider, env);
         await DbInitializer.SeedAsync(provider, env);
 
+        // assert
         using var scope = provider.CreateScope();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -105,12 +109,14 @@ public class InfrastructureAndSecurityTests
     [Test]
     public async Task DbInitializer_InDevelopment_WithoutConfiguredPassword_SkipsAdminButSeedsRoleAndCommunities()
     {
-        // pag wla seed:adminpassword sa config, skip lng ung admin seeding pra wla hardcoded password
+        // arrange - wla seed:adminpassword sa config pra siguradong skip ung admin seeding
         await using var provider = CreateSeedServiceProvider();
         var env = new TestWebHostEnvironment { EnvironmentName = "Development" };
 
+        // act
         await DbInitializer.SeedAsync(provider, env);
 
+        // assert
         using var scope = provider.CreateScope();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -123,11 +129,14 @@ public class InfrastructureAndSecurityTests
     [Test]
     public async Task DbInitializer_InProduction_CreatesAdminRoleOnly()
     {
+        // arrange
         await using var provider = CreateSeedServiceProvider();
         var env = new TestWebHostEnvironment { EnvironmentName = "Production" };
 
+        // act
         await DbInitializer.SeedAsync(provider, env);
 
+        // assert
         using var scope = provider.CreateScope();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -140,6 +149,7 @@ public class InfrastructureAndSecurityTests
     [Test]
     public async Task AdminService_GetVerificationSubmissionByIdAndReporterNotification_WorkAsExpected()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var user = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171111111", PhoneNumber = "+639171111111", FullName = "Helper", DateOfBirth = new DateOnly(1995, 1, 1), VerificationStatus = VerificationStatus.Pending };
         var submission = new VerificationSubmission(user.Id, "App_Data/private-uploads/verifications/id.jpg", "App_Data/private-uploads/verifications/selfie.png", BaseUtc);
@@ -156,13 +166,15 @@ public class InfrastructureAndSecurityTests
             [new DismissModerationHandler(), new WarnModerationHandler(db), new SuspendModerationHandler(db), new RemoveModerationHandler(db)],
             new FixedTimeProvider(BaseUtc));
 
+        // act
         var found = await service.GetVerificationSubmissionByIdAsync(submission.Id);
         var missing = await service.GetVerificationSubmissionByIdAsync(Guid.NewGuid());
+        var modResult = await service.ModerateReportAsync(report.Id, Guid.NewGuid(), ReportStatus.Dismissed);
+
+        // assert
         Assert.That(found, Is.Not.Null);
         Assert.That(found!.Id, Is.EqualTo(submission.Id));
         Assert.That(missing, Is.Null);
-
-        var modResult = await service.ModerateReportAsync(report.Id, Guid.NewGuid(), ReportStatus.Dismissed);
         Assert.That(modResult.Succeeded, Is.True);
 
         var reporterNotifs = db.Set<Notification>()
@@ -174,6 +186,7 @@ public class InfrastructureAndSecurityTests
     [Test]
     public async Task CommunityService_AdminQueriesIncludeInactiveCommunities()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
 
@@ -181,9 +194,11 @@ public class InfrastructureAndSecurityTests
         var inactive = await service.CreateCommunityAsync(new CreateCommunityDto("Inactive Area", 14.61, 121.06, 2.0, "INA-01"));
         await service.DeactivateCommunityAsync(inactive.Value!.Id);
 
+        // act
         var allForAdmin = await service.GetAllCommunitiesForAdminAsync();
         var fetchedById = await service.GetByIdAsync(inactive.Value.Id);
 
+        // assert
         Assert.That(allForAdmin.Select(c => c.Id), Is.EquivalentTo(new[] { active.Value!.Id, inactive.Value.Id }));
         Assert.That(fetchedById, Is.Not.Null);
         Assert.That(fetchedById!.IsActive, Is.False);
@@ -192,6 +207,7 @@ public class InfrastructureAndSecurityTests
     [Test]
     public async Task TransactionAndRatingServices_EmitPaymentAndCompletionNotificationsWithoutDuplicates()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requesterId = Guid.NewGuid();
@@ -211,21 +227,23 @@ public class InfrastructureAndSecurityTests
         var txService = new TransactionService(db, clock);
         var ratingService = new RatingService(db, clock);
 
+        // act - paulit-ulit na confirm ng iisang user dapat di dumoble ung notification
         await txService.ConfirmCashPaymentAsync(request.Id, requesterId);
-        // Repeated confirmation by same actor must not emit duplicate notifications
         await txService.ConfirmCashPaymentAsync(request.Id, requesterId);
         var paymentNotifsAfterFirst = db.Set<Notification>().Where(n => n.Type == NotificationType.PaymentConfirmed).ToList();
-        Assert.That(paymentNotifsAfterFirst, Has.Count.EqualTo(1));
-        Assert.That(paymentNotifsAfterFirst[0].UserId, Is.EqualTo(helperId));
 
         clock.Advance(TimeSpan.FromMinutes(2));
         await txService.ConfirmCashPaymentAsync(request.Id, helperId);
         var paymentNotifsAfterBoth = db.Set<Notification>().Where(n => n.Type == NotificationType.PaymentConfirmed).ToList();
-        Assert.That(paymentNotifsAfterBoth, Has.Count.EqualTo(3));
 
         await ratingService.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 5, "Fast"));
         await ratingService.SubmitRatingAsync(helperId, new SubmitRatingDto(request.Id, 5, "Kind"));
         var completedNotifs = db.Set<Notification>().Where(n => n.Type == NotificationType.TaskCompleted).ToList();
+
+        // assert
+        Assert.That(paymentNotifsAfterFirst, Has.Count.EqualTo(1));
+        Assert.That(paymentNotifsAfterFirst[0].UserId, Is.EqualTo(helperId));
+        Assert.That(paymentNotifsAfterBoth, Has.Count.EqualTo(3));
         Assert.That(completedNotifs.Select(n => n.UserId), Is.EquivalentTo(new[] { requesterId, helperId }));
     }
 }

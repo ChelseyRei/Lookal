@@ -66,6 +66,7 @@ public class RequestServiceTests
     [Test]
     public async Task CreateRequestAsync_WhenSuspendedOrWithoutCommunity_ReturnsExpectedError()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var community = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var suspended = CreateUser("+639171111111", "Suspended User", community.Id, status: AccountStatus.Suspended);
@@ -77,9 +78,11 @@ public class RequestServiceTests
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc));
 
+        // act
         var suspendedRes = await service.CreateRequestAsync(suspended.Id, CreateValidDto());
         var noCommRes = await service.CreateRequestAsync(noCommunity.Id, CreateValidDto());
 
+        // assert
         Assert.That(suspendedRes.Succeeded, Is.False);
         Assert.That(suspendedRes.Errors[0].Code, Is.EqualTo("E-501"));
         Assert.That(noCommRes.Succeeded, Is.False);
@@ -89,6 +92,7 @@ public class RequestServiceTests
     [Test]
     public async Task CreateRequestAsync_WhenPolymorphicValidationFails_AggregatesE201E202E203()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var community = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana Requester", community.Id);
@@ -104,8 +108,10 @@ public class RequestServiceTests
             deadlineUtc: BaseUtc.AddMinutes(10),
             fee: 10.00m);
 
+        // act
         var result = await service.CreateRequestAsync(requester.Id, invalidDto);
 
+        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors.Select(e => e.Code), Is.EquivalentTo(new[] { "E-201", "E-202", "E-203" }));
     }
@@ -113,6 +119,7 @@ public class RequestServiceTests
     [Test]
     public async Task GetCommunityFeedAsync_IsolatesCommunityExcludesExpiredAndTwoWayBlocksAndMasksCoordsWithCommunityCenter()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var commA = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var commB = new Community("Kapitolyo", 14.57, 121.06, 2.0, "KAP-01", BaseUtc);
@@ -155,7 +162,11 @@ public class RequestServiceTests
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc));
 
+        // act
         var allFeed = await service.GetCommunityFeedAsync(viewer.Id);
+        var medFeed = await service.GetCommunityFeedAsync(viewer.Id, RequestCategory.Medicine);
+
+        // assert
         Assert.That(allFeed.Select(r => r.Id), Is.EqualTo(new[] { visibleGrocery.Id, visibleMedicine.Id }));
 
         foreach (var item in allFeed)
@@ -164,13 +175,13 @@ public class RequestServiceTests
             Assert.That(item.Lng, Is.EqualTo(commA.CenterLng));
         }
 
-        var medFeed = await service.GetCommunityFeedAsync(viewer.Id, RequestCategory.Medicine);
         Assert.That(medFeed.Select(r => r.Id), Is.EqualTo(new[] { visibleMedicine.Id }));
     }
 
     [Test]
     public async Task GetRequestByIdAsync_MasksExactLocationBeforeAcceptanceAndRevealsAfterConfirmationWithFlags()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana Requester", comm.Id);
@@ -260,8 +271,11 @@ public class RequestServiceTests
         await db.SaveChangesAsync();
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(5)));
+
+        // act
         var tasks = await service.GetHelperActiveTasksAsync(helper.Id);
 
+        // assert
         var pendingDto = tasks.Single(t => t.Id == pending.Id);
         var acceptedDto = tasks.Single(t => t.Id == accepted.Id);
 
@@ -274,6 +288,7 @@ public class RequestServiceTests
     [Test]
     public async Task AcceptRequestAsync_WhenHelperIsUnverified_ReturnsE301Error()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana", comm.Id);
@@ -288,8 +303,11 @@ public class RequestServiceTests
         await db.SaveChangesAsync();
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc));
+
+        // act
         var result = await service.AcceptRequestAsync(request.Id, unverified.Id);
 
+        // assert
         Assert.That(result.Succeeded, Is.False);
         Assert.That(result.Errors[0].Code, Is.EqualTo("E-301"));
         Assert.That(result.Errors[0].Message, Is.EqualTo(TaskErrorMessages.E301));
@@ -298,6 +316,7 @@ public class RequestServiceTests
     [Test]
     public async Task AcceptRequestAsync_EnforcesMax3ActiveTasksBoundary_ReturnsE302OnFourthTask()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana", comm.Id);
@@ -317,9 +336,11 @@ public class RequestServiceTests
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(1)));
 
+        // act
         var thirdResult = await service.AcceptRequestAsync(open3.Id, helper.Id);
         var fourthResult = await service.AcceptRequestAsync(open4.Id, helper.Id);
 
+        // assert
         Assert.That(thirdResult.Succeeded, Is.True);
         Assert.That(fourthResult.Succeeded, Is.False);
         Assert.That(fourthResult.Errors[0].Code, Is.EqualTo("E-302"));
@@ -329,6 +350,7 @@ public class RequestServiceTests
     [Test]
     public async Task AcceptRequestAsync_WhenCrossCommunityOrBlockedOrNotOpen_ReturnsExpectedFailure()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var commA = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var commB = new Community("Kapitolyo", 14.57, 121.06, 2.0, "KAP-01", BaseUtc);
@@ -350,10 +372,12 @@ public class RequestServiceTests
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(1)));
 
+        // act
         var crossComm = await service.AcceptRequestAsync(openReq.Id, helperOtherComm.Id);
         var blocked = await service.AcceptRequestAsync(openReq.Id, helperBlocked.Id);
         var alreadyTaken = await service.AcceptRequestAsync(claimedReq.Id, helperValid.Id);
 
+        // assert
         Assert.That(crossComm.Succeeded, Is.False);
         Assert.That(crossComm.Errors[0].Code, Is.EqualTo("COMMUNITY"));
         Assert.That(blocked.Succeeded, Is.False);
@@ -365,6 +389,7 @@ public class RequestServiceTests
     [Test]
     public async Task LifecycleTransitionsAndTimeouts_EmitExpectedInAppNotifications()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana Requester", comm.Id);
@@ -457,10 +482,18 @@ public class RequestServiceTests
 
         var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(5)));
 
-        Assert.That(await service.GetRequestByIdAsync(request.Id, sameCommMember.Id), Is.Not.Null);
-        Assert.That(await service.GetRequestByIdAsync(request.Id, otherCommUser.Id), Is.Null);
-        Assert.That(await service.GetRequestByIdAsync(request.Id, blockedByRequester.Id), Is.Null);
-        Assert.That(await service.GetRequestByIdAsync(request.Id, blockerViewer.Id), Is.Null);
-        Assert.That(await service.GetRequestByIdAsync(request.Id, adminUser.Id, isAdmin: true), Is.Not.Null);
+        // act
+        var sameCommView = await service.GetRequestByIdAsync(request.Id, sameCommMember.Id);
+        var otherCommView = await service.GetRequestByIdAsync(request.Id, otherCommUser.Id);
+        var blockedByReqView = await service.GetRequestByIdAsync(request.Id, blockedByRequester.Id);
+        var blockerViewerView = await service.GetRequestByIdAsync(request.Id, blockerViewer.Id);
+        var adminView = await service.GetRequestByIdAsync(request.Id, adminUser.Id, isAdmin: true);
+
+        // assert
+        Assert.That(sameCommView, Is.Not.Null);
+        Assert.That(otherCommView, Is.Null);
+        Assert.That(blockedByReqView, Is.Null);
+        Assert.That(blockerViewerView, Is.Null);
+        Assert.That(adminView, Is.Not.Null);
     }
 }

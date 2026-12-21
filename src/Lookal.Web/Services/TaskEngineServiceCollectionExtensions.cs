@@ -3,7 +3,7 @@ using Lookal.Web.Services.Validation;
 
 namespace Lookal.Web.Services;
 
-// extension method pra isang linya lng ung idadagdag sa program.cs pag ready na mag-merge ung team
+// dip - dto naka-wire lahat ng service interfaces at polymorphic handlers sa di container pra 1 line lng sa program.cs
 public static class TaskEngineServiceCollectionExtensions
 {
     public static IServiceCollection AddLookalTaskEngine(this IServiceCollection services)
