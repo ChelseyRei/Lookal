@@ -1,0 +1,147 @@
+@using System.Security.Claims
+@model Lookal.Web.ViewModels.UserReputationVm
+@{
+    var rep = Model.Reputation;
+    Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
+    var isOwnProfile = rep.UserId == currentUserId;
+
+    ViewData["Title"] = isOwnProfile ? "My reputation" : "User reputation";
+
+    string FormatTier(Lookal.Web.Services.ReputationTier tier) => tier switch
+    {
+        Lookal.Web.Services.ReputationTier.RisingHelper => "Rising helper",
+        Lookal.Web.Services.ReputationTier.TrustedNeighbor => "Trusted neighbor",
+        Lookal.Web.Services.ReputationTier.CommunityChampion => "Community champion",
+        _ => "Newcomer"
+    };
+}
+
+<div class="mx-auto" style="max-width: 960px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">@(isOwnProfile ? "My reputation" : "Member reputation")</h1>
+            <p class="page-sub">Community trust summary based on completed errands and ratings.</p>
+        </div>
+        @if (isOwnProfile)
+        {
+            <a class="button-outline flex-shrink-0" asp-controller="Account" asp-action="Profile">Back to profile</a>
+        }
+        else
+        {
+            <a class="button-outline flex-shrink-0" asp-controller="Requests" asp-action="Index">Back to feed</a>
+        }
+    </div>
+
+    <section class="card mt-4">
+        <div class="card-top">
+            <span class="tag">@FormatTier(rep.Tier)</span>
+            <span class="status">@rep.TrustLabel</span>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-baseline gap-2 mt-3">
+            <span class="fee" style="font-size: 36px;">
+                <span class="star">&#9733;</span> @(rep.TotalRatingsReceived > 0 ? rep.AverageRating.ToString("0.0") : "—")
+            </span>
+            <span class="card-meta m-0">
+                @if (rep.TotalRatingsReceived > 0)
+                {
+                    <span>out of 5 (@rep.TotalRatingsReceived @(rep.TotalRatingsReceived == 1 ? "review" : "reviews"))</span>
+                }
+                else
+                {
+                    <span>No ratings received yet</span>
+                }
+            </span>
+        </div>
+
+        <div class="row g-3 mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+            <div class="col-6 col-sm-4">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="profile-icon">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                            <polyline points="22 4 12 14.01 9 11.01" />
+                        </svg>
+                    </span>
+                    <div>
+                        <p class="hint mt-0 mb-1">Tasks completed</p>
+                        <p class="fee m-0" style="font-size: 24px;">@rep.TotalTasksCompleted</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-sm-4">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="profile-icon">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                            <line x1="16" y1="13" x2="8" y2="13" />
+                            <line x1="16" y1="17" x2="8" y2="17" />
+                        </svg>
+                    </span>
+                    <div>
+                        <p class="hint mt-0 mb-1">Requests filed</p>
+                        <p class="fee m-0" style="font-size: 24px;">@rep.TotalRequestsFiled</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-4">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="profile-icon">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                        </svg>
+                    </span>
+                    <div>
+                        <p class="hint mt-0 mb-1">Ratings received</p>
+                        <p class="fee m-0" style="font-size: 24px;">@rep.TotalRatingsReceived</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @if (!isOwnProfile)
+    {
+        <section class="card mt-4" aria-label="Safety actions">
+            <h2 class="card-title mt-0 mb-2">Safety options</h2>
+            <p class="card-meta mt-0">Blocking hides this member's posts from your feed and prevents matching.</p>
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <form asp-controller="Safety" asp-action="Block" asp-route-blockedUserId="@rep.UserId" method="post" class="m-0" onsubmit="return confirm('Block this user?');">
+                    <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Block user</button>
+                </form>
+            </div>
+
+            <details class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <summary class="label m-0" style="cursor: pointer; color: var(--danger);">Report this user</summary>
+                <p class="hint mb-3">Flag abusive, fraudulent, or unsafe behavior for admin review.</p>
+
+                <form asp-controller="Safety" asp-action="Report" method="post">
+                    <input type="hidden" name="TargetType" value="@ReportTargetType.User" />
+                    <input type="hidden" name="TargetId" value="@rep.UserId" />
+                    <input type="hidden" name="returnUrl" value="@($"{Context.Request.Path}{Context.Request.QueryString}")" />
+
+                    <div class="field">
+                        <label class="label" for="UserReportReason">Reason</label>
+                        <select id="UserReportReason" name="Reason" class="input" required>
+                            <option value="" selected disabled>Select a reason</option>
+                            <option value="Fraudulent or suspicious behavior">Fraudulent or suspicious behavior</option>
+                            <option value="Harassment or abusive conduct">Harassment or abusive conduct</option>
+                            <option value="No-show or payment dispute">No-show or payment dispute</option>
+                            <option value="Spam or fake account">Spam or fake account</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="UserReportNote">Additional details (optional)</label>
+                        <textarea id="UserReportNote" name="Note" class="input" rows="3" maxlength="2000" style="height: auto; padding: 12px 16px;" placeholder="Share any extra context for the admin team."></textarea>
+                    </div>
+
+                    <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Submit report</button>
+                </form>
+            </details>
+        </section>
+    }
+</div>

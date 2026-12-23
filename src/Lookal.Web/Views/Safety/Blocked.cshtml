@@ -1,0 +1,67 @@
+@model Lookal.Web.ViewModels.BlockedUsersVm
+@{
+    ViewData["Title"] = "Blocked users";
+
+    string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "?";
+
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 1
+            ? parts[0][0].ToString().ToUpperInvariant()
+            : $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}";
+    }
+
+    string FormatPht(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy · h:mm tt") + " PHT";
+}
+
+<div class="mx-auto" style="max-width: 1080px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Blocked users</h1>
+            <p class="page-sub">Blocked accounts cannot appear in your community feed or match with your errands.</p>
+        </div>
+        <a class="button-outline flex-shrink-0" asp-controller="Account" asp-action="Profile">Back to profile</a>
+    </div>
+
+    @if (Model.BlockedUsers.Count == 0)
+    {
+        <section class="card mt-4">
+            <div class="d-flex align-items-start gap-3">
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                    </svg>
+                </span>
+                <div>
+                    <h2 class="card-title mt-0">No blocked users</h2>
+                    <p class="card-meta">You haven't blocked any accounts. You can block a user from their reputation page if needed.</p>
+                </div>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="cards mt-4">
+            @foreach (var user in Model.BlockedUsers)
+            {
+                <article class="card d-flex align-items-center justify-content-between gap-3">
+                    <div class="poster" style="color: var(--ink);">
+                        <span class="poster-initials">@GetInitials(user.FullName)</span>
+                        <div>
+                            <strong class="d-block" style="font-size: 16px;">@user.FullName</strong>
+                            <span class="hint m-0">Blocked @FormatPht(user.BlockedAtUtc)</span>
+                        </div>
+                    </div>
+
+                    <form asp-controller="Safety" asp-action="Unblock" asp-route-blockedUserId="@user.BlockedUserId" method="post" class="m-0 flex-shrink-0">
+                        <button type="submit" class="button-outline">Unblock</button>
+                    </form>
+                </article>
+            }
+        </section>
+    }
+</div>
