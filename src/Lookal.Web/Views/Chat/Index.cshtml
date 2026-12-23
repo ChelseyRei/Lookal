@@ -1,0 +1,106 @@
+@using System.Security.Claims
+@model Lookal.Web.ViewModels.TaskChatVm
+@{
+    ViewData["Title"] = Model.IsReadOnly ? "Task chat (Admin)" : "Task chat";
+    Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var currentUserId);
+
+    string FormatPht(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy · h:mm tt");
+}
+
+<div class="mx-auto" style="max-width: 720px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">@(Model.IsReadOnly ? "Task chat (Admin review)" : "Task chat")</h1>
+            <p class="page-sub">
+                @(Model.IsReadOnly
+                    ? "Read-only conversation transcript for an open safety report."
+                    : "Private channel between the requester and assigned helper.")
+            </p>
+        </div>
+        @if (Model.IsReadOnly)
+        {
+            <a class="button-outline flex-shrink-0" asp-controller="Admin" asp-action="Reports">Back to reports</a>
+        }
+        else
+        {
+            <a class="button-outline flex-shrink-0" asp-controller="Requests" asp-action="Details" asp-route-id="@Model.RequestId">Back to request</a>
+        }
+    </div>
+
+    @if (Model.IsReadOnly)
+    {
+        <div class="banner mt-4" role="status">
+            <div class="banner-text">
+                <strong>Read-only moderation view</strong>
+                <span>Admins can inspect task chat only while a safety report is open.</span>
+            </div>
+        </div>
+    }
+
+    <section class="card mt-4">
+        <div class="d-flex flex-column gap-3" id="chatThread" style="max-height: 460px; overflow-y: auto; padding-right: 4px;">
+            @if (Model.Messages.Count == 0)
+            {
+                <p class="card-meta text-center py-4 m-0">
+                    @(Model.IsReadOnly
+                        ? "No messages were sent in this task."
+                        : "No messages yet. Send a message below to coordinate your errand.")
+                </p>
+            }
+            else
+            {
+                foreach (var msg in Model.Messages)
+                {
+                    var isMine = !Model.IsReadOnly && msg.SenderId == currentUserId;
+                    <div class="d-flex flex-column @(isMine ? "align-items-end" : "align-items-start")">
+                        <span class="hint mt-0 mb-1" style="font-size: 12px;">
+                            @(isMine ? "You" : msg.SenderName) · @FormatPht(msg.SentAtUtc)
+                        </span>
+                        <div class="px-3 py-2 rounded-3"
+                             style="max-width: 82%; white-space: pre-line; line-height: 1.5; @(isMine
+                                 ? "background: var(--navy); color: var(--white);"
+                                 : "background: var(--paper); border: 1px solid var(--line-soft); color: var(--ink);")">
+                            @msg.Body
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        @if (!Model.IsReadOnly)
+        {
+            <form asp-controller="Chat" asp-action="Send" method="post" class="mt-4 pt-3" style="border-top: 1px solid var(--line-card);">
+                <input type="hidden" name="RequestId" value="@Model.RequestId" />
+
+                <div class="field mb-3">
+                    <label class="label" for="Body">Message</label>
+                    <textarea id="Body"
+                              name="Body"
+                              class="input"
+                              rows="2"
+                              maxlength="2000"
+                              style="height: auto; padding: 12px 16px;"
+                              placeholder="Type your message..."
+                              required>@Model.NewMessage.Body</textarea>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <a class="button-outline" asp-controller="Chat" asp-action="Index" asp-route-requestId="@Model.RequestId">Refresh</a>
+                    <button type="submit" class="button button-primary button-compact">Send message</button>
+                </div>
+            </form>
+        }
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var thread = document.getElementById('chatThread');
+            if (thread) {
+                thread.scrollTop = thread.scrollHeight;
+            }
+        })();
+    </script>
+}

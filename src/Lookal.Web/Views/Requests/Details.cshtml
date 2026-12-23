@@ -1,0 +1,367 @@
+@model Lookal.Web.ViewModels.RequestDetailVm
+@{
+    var r = Model.Request;
+    var isParticipant = Model.IsRequester || Model.IsAssignedHelper;
+    var canChat = isParticipant && r.Status is RequestStatus.Accepted
+        or RequestStatus.InProgress
+        or RequestStatus.Delivered
+        or RequestStatus.AwaitingPayment
+        or RequestStatus.Paid
+        or RequestStatus.Completed;
+    var canCancel = isParticipant && r.Status is RequestStatus.Open
+        or RequestStatus.PendingConfirmation
+        or RequestStatus.Accepted
+        or RequestStatus.InProgress;
+    var canRate = isParticipant && r.HelperId.HasValue
+        && r.Status is RequestStatus.Paid or RequestStatus.Completed;
+
+    ViewData["Title"] = r.Title;
+
+    string FormatStatus(RequestStatus status) => status switch
+    {
+        RequestStatus.PendingConfirmation => "Pending confirmation",
+        RequestStatus.InProgress => "In progress",
+        RequestStatus.AwaitingPayment => "Awaiting payment",
+        _ => status.ToString()
+    };
+
+    string FormatPht(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy · h:mm tt") + " PHT";
+
+    string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "?";
+
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 1
+            ? parts[0][0].ToString().ToUpperInvariant()
+            : $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}";
+    }
+}
+
+<div class="mx-auto" style="max-width: 780px;">
+    <div class="page-head">
+        <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="tag">@r.Category</span>
+                <span class="status">@FormatStatus(r.Status)</span>
+            </div>
+            <h1 class="page-title">@r.Title</h1>
+            <p class="page-sub">Due @FormatPht(r.DeadlineUtc)</p>
+        </div>
+        <a class="button-outline flex-shrink-0" asp-controller="Requests" asp-action="Index">Back to feed</a>
+    </div>
+
+    <section class="card mt-4">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 pb-3" style="border-bottom: 1px solid var(--line-card);">
+            <div>
+                <p class="hint mt-0 mb-1">Helper fee (cash on completion)</p>
+                <span class="fee" style="font-size: 28px;">&#8369;@r.Fee.ToString("N2")</span>
+            </div>
+            @if (r.ItemBudget.HasValue)
+            {
+                <div>
+                    <p class="hint mt-0 mb-1">Estimated item budget</p>
+                    <span class="fee" style="font-size: 20px;">&#8369;@r.ItemBudget.Value.ToString("N2")</span>
+                </div>
+            }
+        </div>
+
+        <div class="mt-3">
+            <h2 class="label">Errand details</h2>
+            <p style="white-space: pre-line; line-height: 1.6;">@r.Description</p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(r.ExactAddress))
+        {
+            <div class="mt-4 p-3 rounded-3" style="background: var(--paper); border: 1px solid var(--line-soft);">
+                <span class="label mb-1">Exact street address</span>
+                <p class="m-0">@r.ExactAddress</p>
+            </div>
+        }
+        else
+        {
+            <div class="privacy-note mt-3">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>Exact street address stays hidden until the requester confirms an assigned helper.</span>
+            </div>
+        }
+
+        <div class="row g-3 mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+            <div class="col-sm-6">
+                <span class="hint d-block mt-0 mb-2">Requester</span>
+                <div class="poster">
+                    <span class="poster-initials">@GetInitials(r.RequesterName)</span>
+                    <a asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@r.RequesterId">@r.RequesterName</a>
+                    @if (Model.IsRequester)
+                    {
+                        <span class="tag">You</span>
+                    }
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <span class="hint d-block mt-0 mb-2">Helper</span>
+                @if (r.HelperId.HasValue)
+                {
+                    <div class="poster">
+                        <span class="poster-initials">@GetInitials(r.HelperName)</span>
+                        <a asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@r.HelperId.Value">@(r.HelperName ?? "Assigned helper")</a>
+                        @if (Model.IsAssignedHelper)
+                        {
+                            <span class="tag">You</span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="hint mt-1">No helper assigned yet.</p>
+                }
+            </div>
+        </div>
+
+        <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+            <p class="hint m-0">
+                Posted @FormatPht(r.CreatedAtUtc)
+                @if (r.AcceptedAtUtc.HasValue)
+                {
+                    <span> · Offered @FormatPht(r.AcceptedAtUtc.Value)</span>
+                }
+                @if (r.ConfirmedAtUtc.HasValue)
+                {
+                    <span> · Confirmed @FormatPht(r.ConfirmedAtUtc.Value)</span>
+                }
+                @if (r.DeliveredAtUtc.HasValue)
+                {
+                    <span> · Delivered @FormatPht(r.DeliveredAtUtc.Value)</span>
+                }
+                @if (r.CompletedAtUtc.HasValue)
+                {
+                    <span> · Completed @FormatPht(r.CompletedAtUtc.Value)</span>
+                }
+            </p>
+        </div>
+    </section>
+
+    <section class="card mt-4" aria-label="Task actions">
+        <h2 class="card-title mt-0 mb-2">Actions</h2>
+
+        @if (r.Status == RequestStatus.Open)
+        {
+            if (Model.IsRequester)
+            {
+                <p class="card-meta mt-0">Your request is open and visible to your community.</p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Edit" asp-route-id="@r.Id">Edit request</a>
+                    @if (canCancel)
+                    {
+                        <form asp-controller="Requests" asp-action="Cancel" asp-route-id="@r.Id" method="post" class="m-0" onsubmit="return confirm('Cancel this request?');">
+                            <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Cancel request</button>
+                        </form>
+                    }
+                </div>
+            }
+            else
+            {
+                <p class="card-meta mt-0">Verified helpers can offer to take this errand. The requester will have 5 minutes to confirm.</p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-controller="Requests" asp-action="Accept" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Accept request</button>
+                    </form>
+                </div>
+            }
+        }
+        else if (r.Status == RequestStatus.PendingConfirmation)
+        {
+            if (Model.IsRequester)
+            {
+                <p class="card-meta mt-0">
+                    <strong>@(r.HelperName ?? "A helper")</strong> offered to take this request. Check their profile and confirm within 5 minutes.
+                </p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-controller="Requests" asp-action="ConfirmHelper" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Confirm helper</button>
+                    </form>
+                    <form asp-controller="Requests" asp-action="DeclineHelper" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-secondary button-compact">Decline helper</button>
+                    </form>
+                    @if (r.HelperId.HasValue)
+                    {
+                        <a class="button-outline align-self-center" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@r.HelperId.Value">View helper reputation</a>
+                    }
+                </div>
+            }
+            else if (Model.IsAssignedHelper)
+            {
+                <p class="card-meta mt-0">Waiting for the requester to confirm your offer (5-minute window).</p>
+            }
+            else
+            {
+                <p class="card-meta mt-0">This request is currently pending confirmation with another helper.</p>
+            }
+        }
+        else if (r.Status == RequestStatus.Accepted)
+        {
+            if (Model.IsAssignedHelper)
+            {
+                <p class="card-meta mt-0">You are confirmed for this errand. Tap Start when you begin.</p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-controller="Requests" asp-action="Start" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Start task</button>
+                    </form>
+                </div>
+            }
+            else if (Model.IsRequester)
+            {
+                <p class="card-meta mt-0">Helper confirmed! Your exact address is now shared and task chat is open.</p>
+            }
+        }
+        else if (r.Status == RequestStatus.InProgress)
+        {
+            if (Model.IsAssignedHelper)
+            {
+                <p class="card-meta mt-0">Task is in progress. Mark it as delivered once you've completed the errand.</p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-controller="Requests" asp-action="MarkDelivered" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Mark as delivered</button>
+                    </form>
+                </div>
+            }
+            else if (Model.IsRequester)
+            {
+                <p class="card-meta mt-0">Your helper is currently working on this errand.</p>
+            }
+        }
+        else if (r.Status == RequestStatus.Delivered)
+        {
+            if (Model.IsRequester)
+            {
+                <p class="card-meta mt-0">Your helper marked this errand as delivered. Confirm once you've received everything.</p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-controller="Requests" asp-action="ConfirmDelivery" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Confirm delivery</button>
+                    </form>
+                </div>
+            }
+            else if (Model.IsAssignedHelper)
+            {
+                <p class="card-meta mt-0">Marked as delivered. Waiting for the requester to confirm delivery (auto-confirms after 24 hours).</p>
+            }
+        }
+        else if (r.Status == RequestStatus.AwaitingPayment)
+        {
+            if (isParticipant)
+            {
+                <p class="card-meta mt-0">Settle the &#8369;@r.Fee.ToString("N2") fee in cash, then both parties confirm payment below.</p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-controller="Transactions" asp-action="ConfirmPayment" asp-route-requestId="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Confirm cash payment</button>
+                    </form>
+                </div>
+            }
+        }
+        else if (r.Status == RequestStatus.Paid)
+        {
+            <p class="card-meta mt-0">Cash payment is confirmed! Submit your rating below to complete the task.</p>
+        }
+        else if (r.Status == RequestStatus.Completed)
+        {
+            <p class="card-meta mt-0">This errand is completed.</p>
+        }
+        else if (r.Status == RequestStatus.Cancelled)
+        {
+            <p class="card-meta mt-0">This request was cancelled.</p>
+        }
+        else if (r.Status == RequestStatus.Expired)
+        {
+            <p class="card-meta mt-0">This request expired because the deadline passed.</p>
+        }
+
+        @{
+            var showBottomCancel = canCancel && !(r.Status == RequestStatus.Open && Model.IsRequester);
+        }
+        @if (canChat || showBottomCancel)
+        {
+            <div class="d-flex flex-wrap gap-2 mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                @if (canChat)
+                {
+                    <a class="button button-secondary button-compact" asp-controller="Chat" asp-action="Index" asp-route-requestId="@r.Id">Open task chat</a>
+                }
+                @if (showBottomCancel)
+                {
+                    <form asp-controller="Requests" asp-action="Cancel" asp-route-id="@r.Id" method="post" class="m-0" onsubmit="return confirm('Cancel this request?');">
+                        <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Cancel request</button>
+                    </form>
+                }
+            </div>
+        }
+    </section>
+
+    @if (canRate)
+    {
+        <section class="card mt-4" aria-label="Rate the other party">
+            <h2 class="card-title mt-0 mb-1">Rate @(Model.IsRequester ? (r.HelperName ?? "your helper") : r.RequesterName)</h2>
+            <p class="card-meta mt-0 mb-3">Share your experience (within 7 days of completion).</p>
+
+            <form asp-controller="Ratings" asp-action="Submit" method="post">
+                <input type="hidden" name="RequestId" value="@r.Id" />
+
+                <div class="field">
+                    <label class="label" for="Stars">Rating (1–5 stars)</label>
+                    <select id="Stars" name="Stars" class="input" required>
+                        <option value="5" selected>★★★★★ (5 — Excellent)</option>
+                        <option value="4">★★★★☆ (4 — Good)</option>
+                        <option value="3">★★★☆☆ (3 — Okay)</option>
+                        <option value="2">★★☆☆☆ (2 — Poor)</option>
+                        <option value="1">★☆☆☆☆ (1 — Very poor)</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label class="label" for="Comment">Comment (optional)</label>
+                    <textarea id="Comment" name="Comment" class="input" rows="3" maxlength="300" style="height: auto; padding: 12px 16px;" placeholder="How did the errand go? (max 300 characters)"></textarea>
+                </div>
+
+                <button type="submit" class="button button-primary button-compact">Submit rating</button>
+            </form>
+        </section>
+    }
+
+    @if (!Model.IsRequester)
+    {
+        <section class="card mt-4" aria-label="Report request">
+            <details>
+                <summary class="label m-0" style="cursor: pointer; color: var(--danger);">Report this request</summary>
+                <p class="hint mb-3">Flag suspicious, prohibited, or inappropriate posts for admin review.</p>
+
+                <form asp-controller="Safety" asp-action="Report" method="post">
+                    <input type="hidden" name="TargetType" value="@ReportTargetType.Request" />
+                    <input type="hidden" name="TargetId" value="@r.Id" />
+                    <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+
+                    <div class="field">
+                        <label class="label" for="ReportReason">Reason</label>
+                        <select id="ReportReason" name="Reason" class="input" required>
+                            <option value="" selected disabled>Select a reason</option>
+                            <option value="Prohibited or illegal item">Prohibited or illegal item</option>
+                            <option value="Suspicious or fraudulent post">Suspicious or fraudulent post</option>
+                            <option value="Harassment or inappropriate behavior">Harassment or inappropriate behavior</option>
+                            <option value="Spam or misleading details">Spam or misleading details</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label class="label" for="ReportNote">Additional details (optional)</label>
+                        <textarea id="ReportNote" name="Note" class="input" rows="3" maxlength="2000" style="height: auto; padding: 12px 16px;" placeholder="Share any extra context for the admin team."></textarea>
+                    </div>
+
+                    <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Submit report</button>
+                </form>
+            </details>
+        </section>
+    }
+</div>

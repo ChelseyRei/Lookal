@@ -301,6 +301,48 @@ select {
   letter-spacing: 0.3em;
 }
 
+.peso-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.peso-input .input {
+  padding-right: 42px;
+}
+
+.peso-spinners {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  bottom: 6px;
+  width: 28px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line-soft);
+}
+
+.peso-spinners button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.peso-spinners button:hover {
+  color: var(--navy);
+}
+
+.peso-spinners .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .hint {
   margin-top: 6px;
   font-size: 14px;
