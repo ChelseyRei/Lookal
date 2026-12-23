@@ -97,6 +97,8 @@ namespace Lookal.Web.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CommunityId");
+
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
 
@@ -149,6 +151,9 @@ namespace Lookal.Web.Migrations
                         .IsUnique();
 
                     b.HasIndex("IsActive");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.ToTable("Communities", (string)null);
                 });
@@ -619,6 +624,14 @@ namespace Lookal.Web.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", (string)null);
+                });
+
+            modelBuilder.Entity("Lookal.Web.Models.ApplicationUser", b =>
+                {
+                    b.HasOne("Lookal.Web.Models.Community", null)
+                        .WithMany()
+                        .HasForeignKey("CommunityId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Lookal.Web.Models.ErrandRequest", b =>

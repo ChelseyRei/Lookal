@@ -11,11 +11,9 @@ public class HomeController : Controller
         if (User.Identity?.IsAuthenticated != true)
             return RedirectToAction("Login", "Account");
 
-        ViewData["NavActive"] = "requests";
-        return View();
+        // deretso na sa live community feed pag naka-login
+        return RedirectToAction("Index", "Requests");
     }
-
-    public IActionResult Privacy() => View();
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()

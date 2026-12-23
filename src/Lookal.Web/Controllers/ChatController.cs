@@ -1,3 +1,4 @@
+using Lookal.Web.Data;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -15,7 +16,6 @@ public sealed class ChatController : AuthenticatedControllerBase
         _chat = chat;
     }
 
-    // get: /chat?requestId=... - chat thread ng requester at confirmed helper
     [HttpGet]
     public async Task<IActionResult> Index(Guid requestId, CancellationToken cancellationToken)
     {
@@ -37,7 +37,6 @@ public sealed class ChatController : AuthenticatedControllerBase
         return View(vm);
     }
 
-    // post: /chat/send - magsesend ng message sa task chat
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Send(SendMessageVm model, CancellationToken cancellationToken)
@@ -59,9 +58,9 @@ public sealed class ChatController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Index), new { requestId = model.RequestId });
     }
 
-    // get: /chat/adminview?requestId=... - admin read-only view, gagana lng pag may open report
+    // admin read-only view, gagana lng pag may open report
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
     public async Task<IActionResult> AdminView(Guid requestId, CancellationToken cancellationToken)
     {
         var result = await _chat.GetMessagesForAdminAsync(requestId, CurrentUserId, cancellationToken);

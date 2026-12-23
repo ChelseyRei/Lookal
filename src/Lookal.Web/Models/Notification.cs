@@ -12,7 +12,8 @@ public enum NotificationType
     TaskCancelled = 7,
     TaskExpired = 8,
     VerificationUpdated = 9,
-    AccountWarning = 10
+    AccountWarning = 10,
+    ReportResolved = 11
 }
 
 // inheritance + encapsulation - in-app notification sa mga task updates, naka private set ung isread

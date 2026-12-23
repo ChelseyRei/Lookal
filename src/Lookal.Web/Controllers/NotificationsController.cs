@@ -14,7 +14,6 @@ public sealed class NotificationsController : AuthenticatedControllerBase
         _notifications = notifications;
     }
 
-    // get: /notifications - listahan ng notifications newest-first + unread count
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
@@ -28,7 +27,6 @@ public sealed class NotificationsController : AuthenticatedControllerBase
         });
     }
 
-    // post: /notifications/markasread/{id} - mark isang notification as read (may ownership check sa service)
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkAsRead(Guid id, CancellationToken cancellationToken)
@@ -40,7 +38,6 @@ public sealed class NotificationsController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Index));
     }
 
-    // post: /notifications/markallread - mark lahat ng unread notifications ng user as read
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkAllAsRead(CancellationToken cancellationToken)

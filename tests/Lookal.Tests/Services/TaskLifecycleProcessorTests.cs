@@ -59,6 +59,7 @@ public class TaskLifecycleProcessorTests
     [Test]
     public async Task RunSweepAsync_PastAllCutoffs_ReleasesConfirmationsExpiresOpenAndAutoConfirmsDelivered()
     {
+        // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var communityId = Guid.NewGuid();
         var requesterId = Guid.NewGuid();

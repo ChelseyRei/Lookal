@@ -24,6 +24,10 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         {
             entity.Property(u => u.FullName).HasMaxLength(100).IsRequired();
             entity.HasIndex(u => u.PhoneNumber).IsUnique();
+            entity.HasOne<Community>()
+                .WithMany()
+                .HasForeignKey(u => u.CommunityId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

@@ -8,6 +8,10 @@ public interface IAdminService
     Task<IReadOnlyList<VerificationSubmissionDto>> GetPendingVerificationsAsync(
         CancellationToken cancellationToken = default);
 
+    Task<VerificationSubmissionDto?> GetVerificationSubmissionByIdAsync(
+        Guid submissionId,
+        CancellationToken cancellationToken = default);
+
     Task<ServiceResult<VerificationSubmissionDto>> ApproveVerificationAsync(
         Guid submissionId,
         Guid adminUserId,

@@ -311,6 +311,10 @@ public class ErrandRequest : BaseEntity
                 or RequestStatus.Completed;
     }
 
+    // fallback coordinate masking (~1.1 km precision) when community center coordinates are unavailable
+    public static double MaskCoordinate(double coordinate) =>
+        Math.Round(coordinate, 2, MidpointRounding.AwayFromZero);
+
     private void ApplyDetails(
         string title,
         string description,

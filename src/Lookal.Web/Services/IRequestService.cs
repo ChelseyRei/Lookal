@@ -2,7 +2,7 @@ using Lookal.Web.Models;
 
 namespace Lookal.Web.Services;
 
-// abstraction - interface lng ung makikita ng controller, nakatago sa loob ung ef core queries, concurrency, at business logic
+// abstraction + isp - focused lng to sa errand request operations imbes na isang malaking god-interface
 public interface IRequestService
 {
     Task<ServiceResult<ErrandRequest>> CreateRequestAsync(
@@ -24,6 +24,11 @@ public interface IRequestService
     Task<RequestDetailDto?> GetRequestByIdAsync(
         Guid requestId,
         Guid viewerUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default);
+
+    Task<VerificationStatus> GetUserVerificationStatusAsync(
+        Guid userId,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RequestSummaryDto>> GetRequesterRequestsAsync(

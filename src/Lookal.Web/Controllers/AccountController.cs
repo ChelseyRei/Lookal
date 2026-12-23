@@ -26,8 +26,6 @@ public class AccountController : Controller
         _signInManager = signInManager;
     }
 
-    // ---------- Registration ----------
-
     [HttpGet]
     public IActionResult Register() => View(new RegisterViewModel());
 
@@ -49,8 +47,6 @@ public class AccountController : Controller
         TempData[PendingKey] = JsonSerializer.Serialize(start.Pending);
         return RedirectToAction(nameof(VerifyOtp));
     }
-
-    // ---------- OTP verification ----------
 
     [HttpGet]
     public IActionResult VerifyOtp()
@@ -107,8 +103,6 @@ public class AccountController : Controller
         return RedirectToAction(nameof(VerifyOtp));
     }
 
-    // ---------- Login and logout ----------
-
     [HttpGet]
     public IActionResult Login() => View(new LoginViewModel());
 
@@ -126,13 +120,29 @@ public class AccountController : Controller
             return RedisplayLogin(model);
         }
 
-        var result = await _signInManager.PasswordSignInAsync(
-            phone, model.Password, isPersistent: false, lockoutOnFailure: true);
+        var user = await _signInManager.UserManager.FindByNameAsync(phone);
+        if (user is null)
+        {
+            ModelState.AddModelError(string.Empty, ErrorMessages.LoginFailed);
+            return RedisplayLogin(model);
+        }
 
-        if (result.Succeeded)
-            return RedirectToAction("Index", "Home");
+        var check = await _signInManager.CheckPasswordSignInAsync(
+            user, model.Password, lockoutOnFailure: true);
 
-        ModelState.AddModelError(string.Empty, result.IsLockedOut
+        if (check.Succeeded)
+        {
+            if (user.Status == AccountStatus.Suspended)
+            {
+                ModelState.AddModelError(string.Empty, TaskErrorMessages.E501);
+                return RedisplayLogin(model);
+            }
+
+            await _signInManager.SignInAsync(user, isPersistent: false);
+            return RedirectToAction("Index", "Requests");
+        }
+
+        ModelState.AddModelError(string.Empty, check.IsLockedOut
             ? "Too many failed attempts. Wait a few minutes and try again."
             : ErrorMessages.LoginFailed);
 
@@ -147,8 +157,6 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
-    // ---------- Pages after login ----------
-
     [Authorize]
     public IActionResult JoinCommunity() => View();
     
@@ -161,8 +169,6 @@ public class AccountController : Controller
         ViewData["NavActive"] = "profile";
         return View();
     }
-
-    // ---------- Helpers ----------
 
     // Reads the pending registration without removing it, so it survives the next request.
     private PendingRegistration? PeekPending()

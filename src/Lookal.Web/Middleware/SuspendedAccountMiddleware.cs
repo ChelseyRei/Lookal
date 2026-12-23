@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lookal.Web.Middleware;
 
-// standalone middleware pra ma-enforce ung e-501 (suspended account) globally
-// di na kailangan galawin ung accountcontroller.cs ng teammates
+// srp - hiwalay na middleware na e-501 suspended account enforcement lng ung trabaho
 public sealed class SuspendedAccountMiddleware
 {
     private readonly RequestDelegate _next;

@@ -53,6 +53,9 @@ public sealed class TransactionService : ITransactionService
         }
 
         // encapsulation - sa loob ng transaction entity na mismo naseset ung paidatutc pag parehong confirmed
+        var alreadyConfirmedByActor = isRequester ? transaction.RequesterConfirmed : transaction.HelperConfirmed;
+        var wasFullyConfirmed = transaction.IsFullyConfirmed;
+
         if (isRequester)
             transaction.ConfirmByRequester(utcNow);
         else
@@ -61,6 +64,29 @@ public sealed class TransactionService : ITransactionService
         // pag parehong nagconfirm at awaitingpayment pa ung task, itransition na sa paid
         if (transaction.IsFullyConfirmed && request.Status == RequestStatus.AwaitingPayment)
             request.MarkPaid();
+
+        if (!alreadyConfirmedByActor)
+        {
+            if (!wasFullyConfirmed && transaction.IsFullyConfirmed)
+            {
+                var body = $"Cash payment for \"{request.Title}\" is confirmed by both parties. You can now rate each other.";
+                _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.PaymentConfirmed, body, utcNow));
+                if (request.HelperId.HasValue)
+                    _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.PaymentConfirmed, body, utcNow));
+            }
+            else
+            {
+                var otherPartyId = isRequester ? request.HelperId : (Guid?)request.RequesterId;
+                if (otherPartyId.HasValue)
+                {
+                    _db.Set<Notification>().Add(new Notification(
+                        otherPartyId.Value,
+                        NotificationType.PaymentConfirmed,
+                        $"The other party confirmed cash payment for \"{request.Title}\". Please confirm on your end.",
+                        utcNow));
+                }
+            }
+        }
 
         await _db.SaveChangesAsync(cancellationToken);
 

@@ -8,6 +8,14 @@ namespace Lookal.Web.ViewModels;
 public sealed class RequestFeedVm
 {
     public RequestCategory? SelectedCategory { get; set; }
+    public bool ShowVerificationBanner { get; set; }
+    public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
+}
+
+// viewmodel pra sa my requests at my tasks list pages
+public sealed class RequestListVm
+{
+    public string Heading { get; set; } = string.Empty;
     public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
 }
 
@@ -72,26 +80,26 @@ public sealed class EditRequestVm
     [Display(Name = "Category")]
     public RequestCategory Category { get; set; }
 
-    [Range(-90, 90)]
+    [Range(-90, 90, ErrorMessage = "Latitude must be between -90 and 90.")]
     public double Lat { get; set; }
 
-    [Range(-180, 180)]
+    [Range(-180, 180, ErrorMessage = "Longitude must be between -180 and 180.")]
     public double Lng { get; set; }
 
-    [Required]
+    [Required(ErrorMessage = "Deadline is required.")]
     [Display(Name = "Deadline (UTC)")]
     public DateTime DeadlineUtc { get; set; }
 
-    [Required]
+    [Required(ErrorMessage = "Helper fee is required.")]
     [Range(20, 100000, ErrorMessage = TaskErrorMessages.E202)]
     [Display(Name = "Helper fee (₱)")]
     public decimal Fee { get; set; }
 
-    [Range(0, 100000)]
+    [Range(0, 100000, ErrorMessage = "Item budget cannot be negative.")]
     [Display(Name = "Estimated item budget (optional)")]
     public decimal? ItemBudget { get; set; }
 
-    [StringLength(300)]
+    [StringLength(300, ErrorMessage = "Address can be up to 300 characters.")]
     [Display(Name = "Exact street address")]
     public string? ExactAddress { get; set; }
 }
@@ -102,4 +110,7 @@ public sealed class RequestDetailVm
     public RequestDetailDto Request { get; set; } = null!;
     public bool IsRequester { get; set; }
     public bool IsAssignedHelper { get; set; }
+    public bool CanChat { get; set; }
+    public bool CanConfirmPayment { get; set; }
+    public bool CanSubmitRating { get; set; }
 }

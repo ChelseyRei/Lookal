@@ -1,3 +1,4 @@
+using Lookal.Web.Data;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -15,45 +16,61 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         _communities = communities;
     }
 
-    // get: /communities - listahan ng active communities + invite code join form
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var active = await _communities.GetActiveCommunitiesAsync(cancellationToken);
-        return View(new CommunityListVm { Communities = active });
+        var items = User.IsInRole(DbInitializer.AdminRoleName)
+            ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
+            : await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+        return View(new CommunityListVm { Communities = items });
     }
 
-    // post: /communities/join - sasali ung user sa community gamit ung invite code
+    // kapag galing sa onboarding (step 3), tutuloy sa verifyid pag success at babalik sa step 3 pag error
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Join(JoinCommunityVm model, CancellationToken cancellationToken)
+    public async Task<IActionResult> Join(
+        JoinCommunityVm model,
+        bool fromOnboarding = false,
+        CancellationToken cancellationToken = default)
     {
         if (!ModelState.IsValid)
         {
-            var active = await _communities.GetActiveCommunitiesAsync(cancellationToken);
-            return View("Index", new CommunityListVm { Communities = active, JoinForm = model });
+            if (fromOnboarding)
+            {
+                TempData["Error"] = "Please enter a valid community invite code.";
+                return RedirectToAction("JoinCommunity", "Account");
+            }
+
+            var items = User.IsInRole(DbInitializer.AdminRoleName)
+                ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
+                : await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+            return View("Index", new CommunityListVm { Communities = items, JoinForm = model });
         }
 
         var result = await _communities.JoinCommunityAsync(CurrentUserId, model.InviteCode, cancellationToken);
         if (!result.Succeeded)
         {
             SetTempDataError(result.Errors);
-            return RedirectToAction(nameof(Index));
+            return fromOnboarding
+                ? RedirectToAction("JoinCommunity", "Account")
+                : RedirectToAction(nameof(Index));
         }
 
         TempData["Success"] = $"You joined {result.Value!.Name}.";
-        return RedirectToAction("Index", "Requests");
+        return fromOnboarding
+            ? RedirectToAction("VerifyId", "Account")
+            : RedirectToAction("Index", "Requests");
     }
 
-    // get: /communities/create - admin-only form pra gumawa ng bagong community
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
     public IActionResult Create() => View(new SaveCommunityVm());
 
-    // post: /communities/create - admin-only create community
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
     public async Task<IActionResult> Create(SaveCommunityVm model, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
@@ -77,10 +94,28 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Index));
     }
 
-    // post: /communities/edit - admin-only update ng community details
+    [HttpGet]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
+    public async Task<IActionResult> Edit(Guid id, CancellationToken cancellationToken)
+    {
+        var community = await _communities.GetByIdAsync(id, cancellationToken);
+        if (community is null)
+            return NotFound();
+
+        return View(new SaveCommunityVm
+        {
+            Id = community.Id,
+            Name = community.Name,
+            CenterLat = community.CenterLat,
+            CenterLng = community.CenterLng,
+            RadiusKm = community.RadiusKm,
+            InviteCode = community.InviteCode
+        });
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
     public async Task<IActionResult> Edit(SaveCommunityVm model, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid || model.Id is null)
@@ -104,10 +139,9 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         return RedirectToAction(nameof(Index));
     }
 
-    // post: /communities/toggleactive/{id} - admin-only activate o deactivate ng community
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
     public async Task<IActionResult> ToggleActive(Guid id, bool activate, CancellationToken cancellationToken)
     {
         var result = activate

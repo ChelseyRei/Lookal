@@ -1,3 +1,4 @@
+using Lookal.Web.Data;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -15,7 +16,6 @@ public sealed class TransactionsController : AuthenticatedControllerBase
         _transactions = transactions;
     }
 
-    // post: /transactions/confirmpayment/{requestId} - requester o helper magcconfirm ng cash payment
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmPayment(Guid requestId, CancellationToken cancellationToken)
@@ -35,7 +35,6 @@ public sealed class TransactionsController : AuthenticatedControllerBase
         return RedirectToAction("Details", "Requests", new { id = requestId });
     }
 
-    // get: /transactions/history - sariling payment history lng ng logged-in user
     [HttpGet]
     public async Task<IActionResult> History(CancellationToken cancellationToken)
     {
@@ -47,9 +46,9 @@ public sealed class TransactionsController : AuthenticatedControllerBase
         });
     }
 
-    // get: /transactions/adminhistory - admin read-only view ng lahat ng transactions sa buong system
+    // admin read-only view ng lahat ng transactions
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = DbInitializer.AdminRoleName)]
     public async Task<IActionResult> AdminHistory(CancellationToken cancellationToken)
     {
         var items = await _transactions.GetAllPaymentHistoryForAdminAsync(cancellationToken);

@@ -10,7 +10,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    options.UseNpgsql(
+        builder.Configuration.GetConnectionString("Default"),
+        npgsql => npgsql.EnableRetryOnFailure(
+            maxRetryCount: 3,
+            maxRetryDelay: TimeSpan.FromSeconds(5),
+            errorCodesToAdd: null)));
 
 // Password rules live in RegisterViewModel. Identity's password validators don't run here,
 // because the password is hashed before the account is created.
@@ -25,8 +30,16 @@ builder.Services
 
 builder.Services.AddScoped<AccountService>();
 
-// TODO: replace with Firebase Authentication before release.
-builder.Services.AddScoped<IOtpService, DevelopmentOtpService>();
+// dev-only ung developmentotpservice pra di tahimik na ma-reject lahat ng otp sa production
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddScoped<IOtpService, DevelopmentOtpService>();
+}
+else
+{
+    throw new InvalidOperationException(
+        "No production IOtpService is configured. Register a real SMS/OTP provider before running outside Development.");
+}
 
 builder.Services.AddLookalTaskEngine();
 
@@ -48,5 +61,21 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+
+if (!EF.IsDesignTime)
+{
+    try
+    {
+        await DbInitializer.SeedAsync(app.Services, app.Environment);
+    }
+    catch (Exception ex)
+    {
+        // iwas crash agad sa startup pag di pa naka-migrate o offline ung local postgres
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
+        logger.LogError(
+            ex,
+            "Database seeding failed on startup. Confirm PostgreSQL is running and apply migrations with: dotnet ef database update --project src/Lookal.Web");
+    }
+}
 
 app.Run();

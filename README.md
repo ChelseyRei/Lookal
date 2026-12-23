@@ -143,3 +143,11 @@ dotnet user-secrets set "ConnectionStrings:Default" 'Host=localhost;Database=loo
 - Leaving `trust` in place. It lets anyone on your computer connect without a password.
 - Blaming the app's code for a password error. The server rejects the password before the app's code runs.
 - Putting special characters in the password without checking how PowerShell handles them.
+
+## Database Migration Note
+
+After pulling the `AddUserCommunityFkAndCommunityNameIndex` migration, apply it to your local PostgreSQL database before running the app:
+
+```powershell
+dotnet ef database update --project src/Lookal.Web
+```

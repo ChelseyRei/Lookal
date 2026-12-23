@@ -12,6 +12,13 @@ public interface ICommunityService
     Task<IReadOnlyList<CommunitySummaryDto>> GetActiveCommunitiesAsync(
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<CommunitySummaryDto>> GetAllCommunitiesForAdminAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<CommunitySummaryDto?> GetByIdAsync(
+        Guid communityId,
+        CancellationToken cancellationToken = default);
+
     Task<CommunitySummaryDto?> FindByInviteCodeAsync(
         string inviteCode,
         CancellationToken cancellationToken = default);
