@@ -87,7 +87,7 @@
                             <form asp-controller="Admin" asp-action="ApproveVerification" asp-route-submissionId="@sub.Id" method="post" class="m-0">
                                 <button type="submit" class="button button-primary button-compact">Approve helper</button>
                             </form>
-                            <a class="button-outline" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@sub.UserId">View reputation</a>
+                            <a class="button button-secondary button-compact" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@sub.UserId">View reputation</a>
                         </div>
 
                         <details class="mt-3">

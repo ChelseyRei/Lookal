@@ -48,18 +48,20 @@
         <section class="cards mt-4">
             @foreach (var user in Model.BlockedUsers)
             {
-                <article class="card d-flex align-items-center justify-content-between gap-3">
-                    <div class="poster" style="color: var(--ink);">
-                        <span class="poster-initials">@GetInitials(user.FullName)</span>
-                        <div>
-                            <strong class="d-block" style="font-size: 16px;">@user.FullName</strong>
-                            <span class="hint m-0">Blocked @FormatPht(user.BlockedAtUtc)</span>
+                <article class="card">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="poster" style="color: var(--ink);">
+                            <span class="poster-initials" style="width: 40px; height: 40px; font-size: 14px;">@GetInitials(user.FullName)</span>
+                            <div>
+                                <strong class="d-block" style="font-size: 16px;">@user.FullName</strong>
+                                <span class="hint d-block m-0">Blocked @FormatPht(user.BlockedAtUtc)</span>
+                            </div>
                         </div>
-                    </div>
 
-                    <form asp-controller="Safety" asp-action="Unblock" asp-route-blockedUserId="@user.BlockedUserId" method="post" class="m-0 flex-shrink-0">
-                        <button type="submit" class="button-outline">Unblock</button>
-                    </form>
+                        <form asp-controller="Safety" asp-action="Unblock" asp-route-blockedUserId="@user.BlockedUserId" method="post" class="m-0 flex-shrink-0">
+                            <button type="submit" class="button-outline">Unblock</button>
+                        </form>
+                    </div>
                 </article>
             }
         </section>

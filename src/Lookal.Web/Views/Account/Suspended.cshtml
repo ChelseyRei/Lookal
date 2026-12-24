@@ -1,0 +1,100 @@
+@{
+    ViewData["Title"] = "Account suspended";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
+
+<div class="d-flex align-items-center justify-content-center p-3"
+     style="position: fixed; inset: 0; z-index: 1050; background: rgba(28, 37, 65, 0.48); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
+    <section class="card text-center shadow-lg"
+             role="alertdialog"
+             aria-modal="true"
+             aria-labelledby="suspendedTitle"
+             aria-describedby="suspendedDesc"
+             style="width: 100%; max-width: 500px; padding: 36px 32px; border-radius: 18px;">
+        <div class="mx-auto mb-3 d-flex align-items-center justify-content-center"
+             style="width: 68px; height: 68px; border-radius: 50%; background: #FDECEA; color: var(--danger);">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+        </div>
+
+        <h1 id="suspendedTitle" class="title" style="font-size: 28px;">Your account is suspended</h1>
+        <p id="suspendedDesc" class="subtitle mb-2" style="color: var(--ink); font-weight: 500;">
+            Your account is suspended. Contact support.
+        </p>
+        <p class="hint mt-0 mb-4">
+            Access to nearby requests, messaging, and errands has been restricted by an administrator.
+        </p>
+
+        <div class="d-flex flex-column gap-2">
+            @if (signedIn)
+            {
+                <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                    <button type="submit" class="button button-primary">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                            <polyline points="16 17 21 12 16 7" />
+                            <line x1="21" y1="12" x2="9" y2="12" />
+                        </svg>
+                        <span>Return to log in</span>
+                    </button>
+                </form>
+            }
+            else
+            {
+                <a class="button button-primary" asp-controller="Account" asp-action="Login">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                        <polyline points="10 17 15 12 10 7" />
+                        <line x1="15" y1="12" x2="3" y2="12" />
+                    </svg>
+                    <span>Return to log in</span>
+                </a>
+            }
+
+            <button type="button"
+                    class="button button-secondary"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#supportPanel"
+                    aria-expanded="false"
+                    aria-controls="supportPanel">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                    <polyline points="22,6 12,13 2,6" />
+                </svg>
+                <span>Contact support</span>
+            </button>
+        </div>
+
+        <div class="collapse mt-3 text-start" id="supportPanel">
+            <div class="p-3 rounded-3 d-flex flex-column gap-2" style="background: var(--paper); border: 1px solid var(--line-soft);">
+                <p class="label m-0">Lookal Community Support</p>
+
+                <div class="d-flex align-items-center gap-2" style="font-size: 14px;">
+                    <svg class="icon" style="color: var(--navy);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                        <polyline points="22,6 12,13 2,6" />
+                    </svg>
+                    <span>Email: <a href="mailto:support@lookal.ph">support@lookal.ph</a></span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2" style="font-size: 14px;">
+                    <svg class="icon" style="color: var(--navy);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
+                    <span>Hotline: <strong>(02) 8555-0194</strong></span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2" style="font-size: 14px; color: var(--muted);">
+                    <svg class="icon" style="color: var(--muted);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    <span>Mon–Sat, 8:00 AM – 6:00 PM PHT</span>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
