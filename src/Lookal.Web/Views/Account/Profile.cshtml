@@ -1,14 +1,142 @@
 @{
     ViewData["Title"] = "Profile";
+    var isAdmin = User.IsInRole("Admin");
 }
 
-<div class="page-head">
-    <div>
-        <h1 class="page-title">Your profile</h1>
-        <p class="page-sub">Your rating, requests, and account settings will appear here.</p>
+<div class="mx-auto" style="max-width: 1080px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Your profile</h1>
+            <p class="page-sub">Manage your reputation, verification, communities, and account activity.</p>
+        </div>
+        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0 flex-shrink-0">
+            <button type="submit" class="button button-secondary button-compact">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>Log out</span>
+            </button>
+        </form>
     </div>
-</div>
 
-<form asp-controller="Account" asp-action="Logout" method="post" class="form-actions">
-    <button type="submit" class="button button-secondary button-compact">Log out</button>
-</form>
+    <section class="profile-grid">
+        <article class="card d-flex flex-column justify-content-between">
+            <div>
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                </span>
+                <h2 class="card-title">My reputation</h2>
+                <p class="card-meta">View your average star rating, trust label, and completed tasks.</p>
+            </div>
+            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <a class="button-outline" asp-controller="Ratings" asp-action="Reputation">View reputation</a>
+            </div>
+        </article>
+
+        <article class="card d-flex flex-column justify-content-between">
+            <div>
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                        <path d="m9 12 2 2 4-4" />
+                    </svg>
+                </span>
+                <h2 class="card-title">ID verification</h2>
+                <p class="card-meta">Upload your government ID and selfie to accept requests as a helper.</p>
+            </div>
+            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <a class="button-outline" asp-controller="Verification" asp-action="Index">Verify ID</a>
+            </div>
+        </article>
+
+        <article class="card d-flex flex-column justify-content-between">
+            <div>
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        <circle cx="12" cy="10" r="3" />
+                    </svg>
+                </span>
+                <h2 class="card-title">Communities</h2>
+                <p class="card-meta">Join a local community with an invite code or browse active areas.</p>
+            </div>
+            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <a class="button-outline" asp-controller="Communities" asp-action="Index">Manage community</a>
+            </div>
+        </article>
+
+        <article class="card d-flex flex-column justify-content-between">
+            <div>
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="5" width="20" height="14" rx="2" />
+                        <line x1="2" y1="10" x2="22" y2="10" />
+                    </svg>
+                </span>
+                <h2 class="card-title">Payment history</h2>
+                <p class="card-meta">Review your recorded cash-on-completion errand transactions.</p>
+            </div>
+            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <a class="button-outline" asp-controller="Transactions" asp-action="History">View payments</a>
+            </div>
+        </article>
+
+        <article class="card d-flex flex-column justify-content-between">
+            <div>
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                </span>
+                <h2 class="card-title">Notifications</h2>
+                <p class="card-meta">See status updates, helper offers, and moderation notices.</p>
+            </div>
+            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <a class="button-outline" asp-controller="Notifications" asp-action="Index">View notifications</a>
+            </div>
+        </article>
+
+        <article class="card d-flex flex-column justify-content-between">
+            <div>
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                    </svg>
+                </span>
+                <h2 class="card-title">Blocked users</h2>
+                <p class="card-meta">Manage accounts you've blocked from appearing in your feed.</p>
+            </div>
+            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                <a class="button-outline" asp-controller="Safety" asp-action="Blocked">Manage blocked users</a>
+            </div>
+        </article>
+    </section>
+
+    @if (isAdmin)
+    {
+        <section class="card mt-4" aria-label="Admin tools">
+            <div class="d-flex align-items-center gap-3">
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    </svg>
+                </span>
+                <div>
+                    <h2 class="card-title mt-0">Admin tools</h2>
+                    <p class="card-meta mt-0">Review helper verifications, moderate reports, and audit payment history.</p>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a class="button button-secondary button-compact" asp-controller="Admin" asp-action="Verifications">ID verifications</a>
+                <a class="button button-secondary button-compact" asp-controller="Admin" asp-action="Reports">Open reports</a>
+                <a class="button button-secondary button-compact" asp-controller="Transactions" asp-action="AdminHistory">All transactions</a>
+            </div>
+        </section>
+    }
+</div>

@@ -1,0 +1,86 @@
+@model Lookal.Web.ViewModels.SubmitVerificationVm
+@{
+    ViewData["Title"] = "Verify your ID";
+}
+
+        <div class="mx-auto" style="max-width: 560px;">
+            <div class="page-head">
+                <div>
+                    <h1 class="page-title">Verify your ID</h1>
+                    <p class="page-sub">An admin reviews your government ID and selfie before you can accept requests.
+                    </p>
+                </div>
+                <a class="button-outline flex-shrink-0" asp-controller="Requests" asp-action="Index">Back to feed</a>
+            </div>
+
+                <section class="card mt-4">
+                    <form asp-controller="Verification" asp-action="Submit" method="post" enctype="multipart/form-data"
+                        novalidate>
+                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                        <div class="field">
+                            <label asp-for="IdPhoto" class="label">Government ID</label>
+                            <label class="upload">
+                                <input asp-for="IdPhoto" class="visually-hidden" type="file"
+                                    accept="image/jpeg,image/png" data-upload-input />
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="2" y="5" width="20" height="14" rx="2" />
+                                    <circle cx="8" cy="11" r="2" />
+                                    <path d="M14 10h4M14 14h4" />
+                                </svg>
+                                <strong data-upload-label="Upload your ID">Upload your ID</strong>
+                                <small>JPG or PNG, up to 5 MB</small>
+                            </label>
+                            <span asp-validation-for="IdPhoto" class="hint text-danger d-block"></span>
+                        </div>
+
+                                <div class="field">
+                                    <label asp-for="Selfie" class="label">Selfie</label>
+                                    <label class="upload">
+                                        <input asp-for="Selfie" class="visually-hidden" type="file"
+                                            accept="image/jpeg,image/png" data-upload-input />
+                                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                            aria-hidden="true">
+                                            <path
+                                                d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                                            <circle cx="12" cy="13" r="4" />
+                                        </svg>
+                                        <strong data-upload-label="Upload a selfie">Upload a selfie</strong>
+                                        <small>JPG or PNG, up to 5 MB</small>
+                                    </label>
+                                    <span asp-validation-for="Selfie" class="hint text-danger d-block"></span>
+                                </div>
+
+                                <div class="privacy-note">
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                        stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                        aria-hidden="true">
+                                        <rect x="3" y="11" width="18" height="11" rx="2" />
+                                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                                    </svg>
+                        <span>Your ID and selfie are stored privately and are only seen by admins.</span>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-4">
+        <button type="submit" class="button button-primary button-compact">Submit for review</button>
+        <a class="button button-secondary button-compact" asp-controller="Requests" asp-action="Index">Cancel</a>
+    </div>
+    </form>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('[data-upload-input]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                var label = input.closest('.upload')?.querySelector('[data-upload-label]');
+                if (!label) return;
+                label.textContent = input.files && input.files.length > 0
+                    ? input.files[0].name
+                    : label.getAttribute('data-upload-label');
+            });
+        });
+    </script>
+}
