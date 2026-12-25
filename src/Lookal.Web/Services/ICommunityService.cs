@@ -28,6 +28,15 @@ public interface ICommunityService
         string inviteCode,
         CancellationToken cancellationToken = default);
 
+    Task<ServiceResult<CommunitySummaryDto>> JoinCommunityByIdAsync(
+        Guid userId,
+        Guid communityId,
+        CancellationToken cancellationToken = default);
+
+    Task<CommunitySummaryDto?> GetUserCurrentCommunityAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<ServiceResult<Community>> UpdateCommunityAsync(
         Guid communityId,
         UpdateCommunityDto dto,

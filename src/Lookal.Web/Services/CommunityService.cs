@@ -170,6 +170,71 @@ public sealed class CommunityService : ICommunityService
         return ServiceResult<CommunitySummaryDto>.Ok(ToSummary(community));
     }
 
+    // sasali o lilipat ung user sa piniling community mula sa listahan (may guards sa missing/suspended/admin/inactive)
+    public async Task<ServiceResult<CommunitySummaryDto>> JoinCommunityByIdAsync(
+        Guid userId,
+        Guid communityId,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null)
+            return ServiceResult<CommunitySummaryDto>.Fail("AUTH", string.Empty, "User account was not found.");
+
+        if (user.Status == AccountStatus.Suspended)
+            return ServiceResult<CommunitySummaryDto>.Fail("E-501", string.Empty, TaskErrorMessages.E501);
+
+        var adminRoleNormalized = DbInitializer.AdminRoleName.ToUpperInvariant();
+        var isAdmin = await (
+            from ur in _db.UserRoles.AsNoTracking()
+            join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where ur.UserId == userId &&
+                  (r.NormalizedName == adminRoleNormalized || r.Name == DbInitializer.AdminRoleName)
+            select ur.UserId
+        ).AnyAsync(cancellationToken);
+
+        if (isAdmin)
+            return ServiceResult<CommunitySummaryDto>.Fail("FORBIDDEN", string.Empty, "Admins manage communities instead of joining one.");
+
+        if (communityId == Guid.Empty)
+            return ServiceResult<CommunitySummaryDto>.Fail("NOT_FOUND", nameof(communityId), "Selected community was not found.");
+
+        var community = await _db.Set<Community>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == communityId, cancellationToken);
+
+        if (community is null)
+            return ServiceResult<CommunitySummaryDto>.Fail("NOT_FOUND", nameof(communityId), "Selected community was not found.");
+
+        if (!community.IsActive)
+            return ServiceResult<CommunitySummaryDto>.Fail("INACTIVE", nameof(communityId), "This community is no longer active.");
+
+        user.CommunityId = community.Id;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult<CommunitySummaryDto>.Ok(ToSummary(community));
+    }
+
+    // read-only lookup ng kasalukuyang community ng user (asnotracking kasi display lng)
+    public async Task<CommunitySummaryDto?> GetUserCurrentCommunityAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var communityId = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.CommunityId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (communityId is null)
+            return null;
+
+        return await _db.Set<Community>()
+            .AsNoTracking()
+            .Where(c => c.Id == communityId.Value)
+            .Select(c => ToSummary(c))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     // admin update ng community details - may unique check pa din pra di magkabanggaan sa ibang community
     public async Task<ServiceResult<Community>> UpdateCommunityAsync(
         Guid communityId,

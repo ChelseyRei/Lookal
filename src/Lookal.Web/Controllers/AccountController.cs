@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
@@ -15,15 +17,18 @@ public class AccountController : Controller
     private readonly AccountService _accounts;
     private readonly IOtpService _otp;
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly ICommunityService _communities;
 
     public AccountController(
         AccountService accounts,
         IOtpService otp,
-        SignInManager<ApplicationUser> signInManager)
+        SignInManager<ApplicationUser> signInManager,
+        ICommunityService communities)
     {
         _accounts = accounts;
         _otp = otp;
         _signInManager = signInManager;
+        _communities = communities;
     }
 
     [HttpGet]
@@ -157,8 +162,28 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
+    // ipinapasa ung active communities list at current community sa onboarding step 3
     [Authorize]
-    public IActionResult JoinCommunity() => View();
+    [HttpGet]
+    public async Task<IActionResult> JoinCommunity(CancellationToken cancellationToken)
+    {
+        var activeCommunities = await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+        CommunitySummaryDto? current = null;
+        if (!User.IsInRole(DbInitializer.AdminRoleName) &&
+            Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            current = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
+        }
+
+        return View(new CommunityListVm
+        {
+            Communities = activeCommunities,
+            CurrentCommunityId = current?.Id,
+            CurrentCommunityName = current?.Name,
+            FromOnboarding = true
+        });
+    }
     
     [Authorize]
     public IActionResult VerifyId() => View();

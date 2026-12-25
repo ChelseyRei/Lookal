@@ -1,6 +1,8 @@
 using Lookal.Tests.Helpers;
+using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
+using Microsoft.AspNetCore.Identity;
 using NUnit.Framework;
 
 namespace Lookal.Tests.Services;
@@ -135,4 +137,222 @@ public class CommunityServiceTests
         Assert.That(list, Has.Count.EqualTo(1));
         Assert.That(list[0].Id, Is.EqualTo(active.Value!.Id));
     }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenValidFirstJoin_AssignsUserCommunityId()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var created = await service.CreateCommunityAsync(new CreateCommunityDto("Riverside Village", 14.60, 121.05, 2.0, "RIV-01"));
+
+        var user = CreateUser("+639171000001", "Juan Dela Cruz");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(user.Id, created.Value!.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.Value, Is.Not.Null);
+        Assert.That(result.Value!.Id, Is.EqualTo(created.Value.Id));
+        Assert.That(result.Value.Name, Is.EqualTo("Riverside Village"));
+        Assert.That(user.CommunityId, Is.EqualTo(created.Value.Id));
+    }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenSwitchingCommunities_UpdatesUserCommunityId()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var communityA = await service.CreateCommunityAsync(new CreateCommunityDto("Community A", 14.60, 121.05, 2.0, "COM-A"));
+        var communityB = await service.CreateCommunityAsync(new CreateCommunityDto("Community B", 14.61, 121.06, 2.5, "COM-B"));
+
+        var user = CreateUser("+639171000002", "Maria Santos");
+        user.CommunityId = communityA.Value!.Id;
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(user.Id, communityB.Value!.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.Value!.Id, Is.EqualTo(communityB.Value.Id));
+        Assert.That(user.CommunityId, Is.EqualTo(communityB.Value.Id));
+    }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenUserMissing_ReturnsFailure()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var created = await service.CreateCommunityAsync(new CreateCommunityDto("Kapitolyo", 14.57, 121.06, 2.0, "KAP-10"));
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(Guid.NewGuid(), created.Value!.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Errors[0].Code, Is.EqualTo("AUTH"));
+    }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenUserSuspended_ReturnsE501Failure()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var created = await service.CreateCommunityAsync(new CreateCommunityDto("Kapitolyo", 14.57, 121.06, 2.0, "KAP-11"));
+
+        var user = CreateUser("+639171000003", "Suspended User");
+        user.Status = AccountStatus.Suspended;
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(user.Id, created.Value!.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Errors[0].Code, Is.EqualTo("E-501"));
+        Assert.That(result.Errors[0].Message, Is.EqualTo(TaskErrorMessages.E501));
+        Assert.That(user.CommunityId, Is.Null);
+    }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenUserIsAdmin_RejectsJoin()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var created = await service.CreateCommunityAsync(new CreateCommunityDto("Admin Area", 14.58, 121.05, 2.0, "ADM-01"));
+
+        var adminRole = new IdentityRole<Guid>(DbInitializer.AdminRoleName)
+        {
+            Id = Guid.NewGuid(),
+            NormalizedName = DbInitializer.AdminRoleName.ToUpperInvariant()
+        };
+        var adminUser = CreateUser("+639171000004", "Lookal Admin");
+        db.Roles.Add(adminRole);
+        db.Users.Add(adminUser);
+        db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = adminUser.Id, RoleId = adminRole.Id });
+        await db.SaveChangesAsync();
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(adminUser.Id, created.Value!.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
+        Assert.That(adminUser.CommunityId, Is.Null);
+    }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenCommunityMissing_ReturnsFailure()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+
+        var user = CreateUser("+639171000005", "Carlo Mendoza");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(user.Id, Guid.NewGuid());
+
+        // assert
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Errors[0].Code, Is.EqualTo("NOT_FOUND"));
+        Assert.That(user.CommunityId, Is.Null);
+    }
+
+    [Test]
+    public async Task JoinCommunityByIdAsync_WhenCommunityIsInactive_RejectsJoin()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var created = await service.CreateCommunityAsync(new CreateCommunityDto("Closed Area", 14.59, 121.05, 2.0, "CLS-10"));
+        await service.DeactivateCommunityAsync(created.Value!.Id);
+
+        var user = CreateUser("+639171000006", "Liza Ramos");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var result = await service.JoinCommunityByIdAsync(user.Id, created.Value.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(result.Errors[0].Code, Is.EqualTo("INACTIVE"));
+        Assert.That(user.CommunityId, Is.Null);
+    }
+
+    [Test]
+    public async Task GetUserCurrentCommunityAsync_WhenUserHasCommunity_ReturnsCommunitySummary()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+        var created = await service.CreateCommunityAsync(new CreateCommunityDto("Sta Mesa", 14.60, 121.01, 2.5, "STM-01"));
+
+        var user = CreateUser("+639171000007", "Bea Villanueva");
+        user.CommunityId = created.Value!.Id;
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var current = await service.GetUserCurrentCommunityAsync(user.Id);
+
+        // assert
+        Assert.That(current, Is.Not.Null);
+        Assert.That(current!.Id, Is.EqualTo(created.Value.Id));
+        Assert.That(current.Name, Is.EqualTo("Sta Mesa"));
+    }
+
+    [Test]
+    public async Task GetUserCurrentCommunityAsync_WhenUserHasNoCommunity_ReturnsNull()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+
+        var user = CreateUser("+639171000008", "Paolo Lim");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var current = await service.GetUserCurrentCommunityAsync(user.Id);
+
+        // assert
+        Assert.That(current, Is.Null);
+    }
+
+    [Test]
+    public async Task GetUserCurrentCommunityAsync_WhenUserMissing_ReturnsNull()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
+
+        // act
+        var current = await service.GetUserCurrentCommunityAsync(Guid.NewGuid());
+
+        // assert
+        Assert.That(current, Is.Null);
+    }
+
+    private static ApplicationUser CreateUser(string phone, string fullName) => new()
+    {
+        Id = Guid.NewGuid(),
+        UserName = phone,
+        PhoneNumber = phone,
+        FullName = fullName,
+        DateOfBirth = new DateOnly(1998, 5, 10)
+    };
 }
