@@ -3,7 +3,7 @@ using Lookal.Web.Services;
 
 namespace Lookal.Web.ViewModels;
 
-// viewmodel pra sa listahan ng active communities + join form (communities/index at account/joincommunity)
+// community list + join form used by communities/index and onboarding
 public sealed class CommunityListVm
 {
     public IReadOnlyList<CommunitySummaryDto> Communities { get; set; } = Array.Empty<CommunitySummaryDto>();

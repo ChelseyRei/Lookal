@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Lookal.Tests.Helpers;
+using Lookal.Web.Data;
 using Lookal.Web.Middleware;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
@@ -87,30 +88,40 @@ public class SuspendedAccountMiddlewareTests
         Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
     }
 
+    private static async Task<ApplicationUser> SeedUserAsync(
+        AppDbContext db,
+        string phone,
+        AccountStatus status)
+    {
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = phone,
+            PhoneNumber = phone,
+            FullName = status == AccountStatus.Suspended ? "Suspended User" : "Active User",
+            DateOfBirth = new DateOnly(1995, 1, 1),
+            Status = status
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return user;
+    }
+
+    private static async Task<string> ReadResponseBodyAsync(HttpContext context)
+    {
+        context.Response.Body.Position = 0;
+        using var reader = new StreamReader(context.Response.Body);
+        return await reader.ReadToEndAsync();
+    }
+
     [Test]
     public async Task InvokeAsync_SuspendedUserOnBrowserGet_RedirectsToSuspendedPage()
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
-        var user = new ApplicationUser
-        {
-            Id = Guid.NewGuid(),
-            UserName = "+639172222222",
-            PhoneNumber = "+639172222222",
-            FullName = "Suspended User",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            Status = AccountStatus.Suspended
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-
+        var user = await SeedUserAsync(db, "+639172222222", AccountStatus.Suspended);
         var nextCalled = false;
-        var middleware = new SuspendedAccountMiddleware(_ =>
-        {
-            nextCalled = true;
-            return Task.CompletedTask;
-        });
-
+        var middleware = new SuspendedAccountMiddleware(_ => { nextCalled = true; return Task.CompletedTask; });
         var context = BuildContext(user.Id, "/Requests", HttpMethods.Get);
         context.Request.Headers.Accept = "text/html,application/xhtml+xml";
 
@@ -128,38 +139,18 @@ public class SuspendedAccountMiddlewareTests
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
-        var user = new ApplicationUser
-        {
-            Id = Guid.NewGuid(),
-            UserName = "+639172222223",
-            PhoneNumber = "+639172222223",
-            FullName = "Suspended User",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            Status = AccountStatus.Suspended
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-
+        var user = await SeedUserAsync(db, "+639172222223", AccountStatus.Suspended);
         var nextCalled = false;
-        var middleware = new SuspendedAccountMiddleware(_ =>
-        {
-            nextCalled = true;
-            return Task.CompletedTask;
-        });
-
+        var middleware = new SuspendedAccountMiddleware(_ => { nextCalled = true; return Task.CompletedTask; });
         var context = BuildContext(user.Id, "/Requests/Create", HttpMethods.Post);
 
         // act
         await middleware.InvokeAsync(context, db);
 
         // assert
-        context.Response.Body.Position = 0;
-        using var reader = new StreamReader(context.Response.Body);
-        var body = await reader.ReadToEndAsync();
-
         Assert.That(nextCalled, Is.False);
         Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-        Assert.That(body, Is.EqualTo(TaskErrorMessages.E501));
+        Assert.That(await ReadResponseBodyAsync(context), Is.EqualTo(TaskErrorMessages.E501));
     }
 
     [Test]
@@ -167,25 +158,9 @@ public class SuspendedAccountMiddlewareTests
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
-        var user = new ApplicationUser
-        {
-            Id = Guid.NewGuid(),
-            UserName = "+639172222224",
-            PhoneNumber = "+639172222224",
-            FullName = "Suspended User",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            Status = AccountStatus.Suspended
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-
+        var user = await SeedUserAsync(db, "+639172222224", AccountStatus.Suspended);
         var nextCalled = false;
-        var middleware = new SuspendedAccountMiddleware(_ =>
-        {
-            nextCalled = true;
-            return Task.CompletedTask;
-        });
-
+        var middleware = new SuspendedAccountMiddleware(_ => { nextCalled = true; return Task.CompletedTask; });
         var context = BuildContext(user.Id, "/Requests", HttpMethods.Get);
         context.Request.Headers["X-Requested-With"] = "XMLHttpRequest";
 
@@ -193,13 +168,9 @@ public class SuspendedAccountMiddlewareTests
         await middleware.InvokeAsync(context, db);
 
         // assert
-        context.Response.Body.Position = 0;
-        using var reader = new StreamReader(context.Response.Body);
-        var body = await reader.ReadToEndAsync();
-
         Assert.That(nextCalled, Is.False);
         Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-        Assert.That(body, Is.EqualTo(TaskErrorMessages.E501));
+        Assert.That(await ReadResponseBodyAsync(context), Is.EqualTo(TaskErrorMessages.E501));
     }
 
     [Test]
@@ -207,25 +178,9 @@ public class SuspendedAccountMiddlewareTests
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
-        var user = new ApplicationUser
-        {
-            Id = Guid.NewGuid(),
-            UserName = "+639172222225",
-            PhoneNumber = "+639172222225",
-            FullName = "Suspended User",
-            DateOfBirth = new DateOnly(1995, 1, 1),
-            Status = AccountStatus.Suspended
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-
+        var user = await SeedUserAsync(db, "+639172222225", AccountStatus.Suspended);
         var nextCalled = false;
-        var middleware = new SuspendedAccountMiddleware(_ =>
-        {
-            nextCalled = true;
-            return Task.CompletedTask;
-        });
-
+        var middleware = new SuspendedAccountMiddleware(_ => { nextCalled = true; return Task.CompletedTask; });
         var context = BuildContext(user.Id, "/Requests", HttpMethods.Get);
         context.Request.Headers.Accept = "application/json";
 
@@ -233,13 +188,9 @@ public class SuspendedAccountMiddlewareTests
         await middleware.InvokeAsync(context, db);
 
         // assert
-        context.Response.Body.Position = 0;
-        using var reader = new StreamReader(context.Response.Body);
-        var body = await reader.ReadToEndAsync();
-
         Assert.That(nextCalled, Is.False);
         Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-        Assert.That(body, Is.EqualTo(TaskErrorMessages.E501));
+        Assert.That(await ReadResponseBodyAsync(context), Is.EqualTo(TaskErrorMessages.E501));
     }
 
     [TestCase("/Account/Suspended")]

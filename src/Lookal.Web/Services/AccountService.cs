@@ -19,7 +19,6 @@ public sealed record RegistrationStart(
     string? ErrorField = null,
     string? ErrorMessage = null);
 
-// read-only summary ng basic profile info ng user pra sa account/profile
 public sealed record UserProfileDto(
     string FullName,
     string PhoneNumber,
@@ -88,7 +87,7 @@ public sealed class AccountService
         return (user, result);
     }
 
-    // read-only lookup ng basic profile info gamit ung asnotracking query pra di kailangan ng appdbcontext sa controller
+    // asnotracking read lang so accountcontroller doesn't touch appdbcontext directly
     public async Task<UserProfileDto?> GetProfileSummaryAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

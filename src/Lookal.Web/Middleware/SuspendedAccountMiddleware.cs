@@ -9,6 +9,13 @@ namespace Lookal.Web.Middleware;
 // srp - hiwalay na middleware na e-501 suspended account enforcement lng ung trabaho
 public sealed class SuspendedAccountMiddleware
 {
+    private static readonly PathString[] BypassPaths =
+    [
+        new("/Account/Suspended"),
+        new("/Account/Logout"),
+        new("/Account/Login")
+    ];
+
     private readonly RequestDelegate _next;
 
     public SuspendedAccountMiddleware(RequestDelegate next)
@@ -18,11 +25,8 @@ public sealed class SuspendedAccountMiddleware
 
     public async Task InvokeAsync(HttpContext context, AppDbContext db)
     {
-        // hayaan makalusot ung login, logout, at suspended page pra wlang redirect loop at makapag-sign out pa din
-        var path = context.Request.Path;
-        if (path.StartsWithSegments("/Account/Suspended", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWithSegments("/Account/Logout", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWithSegments("/Account/Login", StringComparison.OrdinalIgnoreCase))
+        // bypass auth/suspended routes para di mag-redirect loop and users can still log out
+        if (IsBypassPath(context.Request.Path))
         {
             await _next(context);
             return;
@@ -40,7 +44,7 @@ public sealed class SuspendedAccountMiddleware
 
                 if (isSuspended)
                 {
-                    // browser page get -> 302 sa suspended page; post o ajax/json -> 403 e-501 lng
+                    // browser get redirects to suspended page lang, keep 403 for post/ajax
                     if (IsBrowserPageGet(context.Request))
                     {
                         context.Response.Redirect("/Account/Suspended");
@@ -58,18 +62,27 @@ public sealed class SuspendedAccountMiddleware
         await _next(context);
     }
 
+    private static bool IsBypassPath(PathString path)
+    {
+        foreach (var bypass in BypassPaths)
+        {
+            if (path.StartsWithSegments(bypass, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool IsBrowserPageGet(HttpRequest request)
     {
-        if (!HttpMethods.IsGet(request.Method))
+        if (!HttpMethods.IsGet(request.Method) ||
+            string.Equals(request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+        {
             return false;
-
-        if (string.Equals(request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
-            return false;
+        }
 
         var accept = request.Headers.Accept.ToString();
-        var wantsJson = accept.Contains("application/json", StringComparison.OrdinalIgnoreCase);
-        var acceptsHtml = accept.Contains("text/html", StringComparison.OrdinalIgnoreCase);
-
-        return !(wantsJson && !acceptsHtml);
+        return !accept.Contains("application/json", StringComparison.OrdinalIgnoreCase) ||
+               accept.Contains("text/html", StringComparison.OrdinalIgnoreCase);
     }
 }

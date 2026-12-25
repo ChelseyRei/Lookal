@@ -165,12 +165,10 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
-    // pinapakita ung suspended notice page pra sa naka-suspend na account
     [HttpGet]
     [AllowAnonymous]
     public IActionResult Suspended() => View();
 
-    // ipinapasa ung active communities list at current community sa onboarding step 3
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> JoinCommunity(CancellationToken cancellationToken)
@@ -178,8 +176,7 @@ public class AccountController : Controller
         var activeCommunities = await _communities.GetActiveCommunitiesAsync(cancellationToken);
 
         CommunitySummaryDto? current = null;
-        if (!User.IsInRole(DbInitializer.AdminRoleName) &&
-            Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        if (!User.IsInRole(DbInitializer.AdminRoleName) && TryGetCurrentUserId(out var userId))
         {
             current = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
         }
@@ -196,14 +193,14 @@ public class AccountController : Controller
     [Authorize]
     public IActionResult VerifyId() => View();
 
-    // pinapasa ung profile details, current community, at reputation summary sa account/profile
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> Profile(CancellationToken cancellationToken)
     {
         ViewData["NavActive"] = "profile";
 
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        // fallback to login if user record is missing na
+        if (!TryGetCurrentUserId(out var userId))
             return RedirectToAction(nameof(Login));
 
         var profile = await _accounts.GetProfileSummaryAsync(userId, cancellationToken);
@@ -222,6 +219,9 @@ public class AccountController : Controller
             Reputation = reputation
         });
     }
+
+    private bool TryGetCurrentUserId(out Guid userId) =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
     // Reads the pending registration without removing it, so it survives the next request.
     private PendingRegistration? PeekPending()

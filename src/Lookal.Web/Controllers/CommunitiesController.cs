@@ -17,25 +17,8 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
-    {
-        var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
-        var items = isAdmin
-            ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
-            : await _communities.GetActiveCommunitiesAsync(cancellationToken);
-
-        var current = isAdmin
-            ? null
-            : await _communities.GetUserCurrentCommunityAsync(CurrentUserId, cancellationToken);
-
-        return View(new CommunityListVm
-        {
-            Communities = items,
-            CurrentCommunityId = current?.Id,
-            CurrentCommunityName = current?.Name,
-            FromOnboarding = false
-        });
-    }
+    public async Task<IActionResult> Index(CancellationToken cancellationToken) =>
+        View(await BuildCommunityListVmAsync(null, cancellationToken));
 
     // kapag galing sa onboarding (step 3), tutuloy sa verifyid pag success at babalik sa step 3 pag error
     [HttpPost]
@@ -53,23 +36,7 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
                 return RedirectToAction("JoinCommunity", "Account");
             }
 
-            var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
-            var items = isAdmin
-                ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
-                : await _communities.GetActiveCommunitiesAsync(cancellationToken);
-
-            var current = isAdmin
-                ? null
-                : await _communities.GetUserCurrentCommunityAsync(CurrentUserId, cancellationToken);
-
-            return View("Index", new CommunityListVm
-            {
-                Communities = items,
-                JoinForm = model,
-                CurrentCommunityId = current?.Id,
-                CurrentCommunityName = current?.Name,
-                FromOnboarding = false
-            });
+            return View("Index", await BuildCommunityListVmAsync(model, cancellationToken));
         }
 
         var result = await _communities.JoinCommunityAsync(CurrentUserId, model.InviteCode, cancellationToken);
@@ -87,7 +54,6 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
             : RedirectToAction("Index", "Requests");
     }
 
-    // pipili ung user ng community mula sa listahan (onboarding -> verifyid, normal -> requests/index)
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Choose(
@@ -95,6 +61,7 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         bool fromOnboarding = false,
         CancellationToken cancellationToken = default)
     {
+        // admins manage communities, di sila sumasali
         if (User.IsInRole(DbInitializer.AdminRoleName))
         {
             TempData["Error"] = "Admins manage communities instead of joining one.";
@@ -114,6 +81,29 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         return fromOnboarding
             ? RedirectToAction("VerifyId", "Account")
             : RedirectToAction("Index", "Requests");
+    }
+
+    private async Task<CommunityListVm> BuildCommunityListVmAsync(
+        JoinCommunityVm? joinForm,
+        CancellationToken cancellationToken)
+    {
+        var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
+        var items = isAdmin
+            ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
+            : await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+        var current = isAdmin
+            ? null
+            : await _communities.GetUserCurrentCommunityAsync(CurrentUserId, cancellationToken);
+
+        return new CommunityListVm
+        {
+            Communities = items,
+            JoinForm = joinForm ?? new JoinCommunityVm(),
+            CurrentCommunityId = current?.Id,
+            CurrentCommunityName = current?.Name,
+            FromOnboarding = false
+        };
     }
 
     [HttpGet]

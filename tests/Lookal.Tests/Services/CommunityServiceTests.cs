@@ -145,17 +145,13 @@ public class CommunityServiceTests
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
         var created = await service.CreateCommunityAsync(new CreateCommunityDto("Riverside Village", 14.60, 121.05, 2.0, "RIV-01"));
-
-        var user = CreateUser("+639171000001", "Juan Dela Cruz");
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000001", "Juan Dela Cruz");
 
         // act
         var result = await service.JoinCommunityByIdAsync(user.Id, created.Value!.Id);
 
         // assert
         Assert.That(result.Succeeded, Is.True);
-        Assert.That(result.Value, Is.Not.Null);
         Assert.That(result.Value!.Id, Is.EqualTo(created.Value.Id));
         Assert.That(result.Value.Name, Is.EqualTo("Riverside Village"));
         Assert.That(user.CommunityId, Is.EqualTo(created.Value.Id));
@@ -169,11 +165,7 @@ public class CommunityServiceTests
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
         var communityA = await service.CreateCommunityAsync(new CreateCommunityDto("Community A", 14.60, 121.05, 2.0, "COM-A"));
         var communityB = await service.CreateCommunityAsync(new CreateCommunityDto("Community B", 14.61, 121.06, 2.5, "COM-B"));
-
-        var user = CreateUser("+639171000002", "Maria Santos");
-        user.CommunityId = communityA.Value!.Id;
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000002", "Maria Santos", communityId: communityA.Value!.Id);
 
         // act
         var result = await service.JoinCommunityByIdAsync(user.Id, communityB.Value!.Id);
@@ -207,11 +199,7 @@ public class CommunityServiceTests
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
         var created = await service.CreateCommunityAsync(new CreateCommunityDto("Kapitolyo", 14.57, 121.06, 2.0, "KAP-11"));
-
-        var user = CreateUser("+639171000003", "Suspended User");
-        user.Status = AccountStatus.Suspended;
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000003", "Suspended User", AccountStatus.Suspended);
 
         // act
         var result = await service.JoinCommunityByIdAsync(user.Id, created.Value!.Id);
@@ -236,9 +224,8 @@ public class CommunityServiceTests
             Id = Guid.NewGuid(),
             NormalizedName = DbInitializer.AdminRoleName.ToUpperInvariant()
         };
-        var adminUser = CreateUser("+639171000004", "Lookal Admin");
+        var adminUser = await SeedUserAsync(db, "+639171000004", "Lookal Admin");
         db.Roles.Add(adminRole);
-        db.Users.Add(adminUser);
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = adminUser.Id, RoleId = adminRole.Id });
         await db.SaveChangesAsync();
 
@@ -257,10 +244,7 @@ public class CommunityServiceTests
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
-
-        var user = CreateUser("+639171000005", "Carlo Mendoza");
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000005", "Carlo Mendoza");
 
         // act
         var result = await service.JoinCommunityByIdAsync(user.Id, Guid.NewGuid());
@@ -279,10 +263,7 @@ public class CommunityServiceTests
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
         var created = await service.CreateCommunityAsync(new CreateCommunityDto("Closed Area", 14.59, 121.05, 2.0, "CLS-10"));
         await service.DeactivateCommunityAsync(created.Value!.Id);
-
-        var user = CreateUser("+639171000006", "Liza Ramos");
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000006", "Liza Ramos");
 
         // act
         var result = await service.JoinCommunityByIdAsync(user.Id, created.Value.Id);
@@ -300,11 +281,7 @@ public class CommunityServiceTests
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
         var created = await service.CreateCommunityAsync(new CreateCommunityDto("Sta Mesa", 14.60, 121.01, 2.5, "STM-01"));
-
-        var user = CreateUser("+639171000007", "Bea Villanueva");
-        user.CommunityId = created.Value!.Id;
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000007", "Bea Villanueva", communityId: created.Value!.Id);
 
         // act
         var current = await service.GetUserCurrentCommunityAsync(user.Id);
@@ -321,10 +298,7 @@ public class CommunityServiceTests
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
         var service = new CommunityService(db, new FixedTimeProvider(BaseUtc));
-
-        var user = CreateUser("+639171000008", "Paolo Lim");
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
+        var user = await SeedUserAsync(db, "+639171000008", "Paolo Lim");
 
         // act
         var current = await service.GetUserCurrentCommunityAsync(user.Id);
@@ -347,12 +321,25 @@ public class CommunityServiceTests
         Assert.That(current, Is.Null);
     }
 
-    private static ApplicationUser CreateUser(string phone, string fullName) => new()
+    private static async Task<ApplicationUser> SeedUserAsync(
+        AppDbContext db,
+        string phone,
+        string fullName,
+        AccountStatus status = AccountStatus.Active,
+        Guid? communityId = null)
     {
-        Id = Guid.NewGuid(),
-        UserName = phone,
-        PhoneNumber = phone,
-        FullName = fullName,
-        DateOfBirth = new DateOnly(1998, 5, 10)
-    };
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = phone,
+            PhoneNumber = phone,
+            FullName = fullName,
+            DateOfBirth = new DateOnly(1998, 5, 10),
+            Status = status,
+            CommunityId = communityId
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return user;
+    }
 }
