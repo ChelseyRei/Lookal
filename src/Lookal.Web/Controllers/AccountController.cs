@@ -162,6 +162,11 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
+    // pinapakita ung suspended notice page pra sa naka-suspend na account
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult Suspended() => View();
+
     // ipinapasa ung active communities list at current community sa onboarding step 3
     [Authorize]
     [HttpGet]
