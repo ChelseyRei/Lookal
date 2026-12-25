@@ -1,0 +1,111 @@
+@model Lookal.Web.ViewModels.AdminDashboardVm
+@{
+    ViewData["Title"] = "Admin — Open Reports";
+
+    string FormatPht(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy · h:mm tt") + " PHT";
+}
+
+<div class="mx-auto" style="max-width: 1080px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Admin dashboard</h1>
+            <p class="page-sub">Review open safety reports and take moderation action.</p>
+        </div>
+    </div>
+
+    <div class="chips-row">
+        <div class="chips" role="navigation" aria-label="Admin sections">
+            <a class="chip" asp-controller="Admin" asp-action="Verifications">ID verifications</a>
+            <a class="chip active" asp-controller="Admin" asp-action="Reports">Open reports</a>
+            <a class="chip" asp-controller="Communities" asp-action="Index">Communities</a>
+            <a class="chip" asp-controller="Transactions" asp-action="AdminHistory">All transactions</a>
+        </div>
+    </div>
+
+    @if (Model.OpenReports.Count == 0)
+    {
+        <section class="card mt-4">
+            <div class="d-flex align-items-start gap-3">
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                        <polyline points="22 4 12 14.01 9 11.01" />
+                    </svg>
+                </span>
+                <div>
+                    <h2 class="card-title mt-0">No open reports</h2>
+                    <p class="card-meta">There are no pending safety or abuse reports to moderate right now.</p>
+                </div>
+            </div>
+        </section>
+    }
+    else
+    {
+        <p class="hint mt-4 mb-0">
+            Showing <strong>@Model.OpenReports.Count</strong> open @(Model.OpenReports.Count == 1 ? "report" : "reports").
+        </p>
+
+        <section class="d-flex flex-column gap-3 mt-3">
+            @foreach (var report in Model.OpenReports)
+            {
+                <article class="card">
+                    <div class="card-top">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="tag">@report.TargetType report</span>
+                            <span class="status" style="background: #FDECEA; color: var(--danger);">@report.Status</span>
+                        </div>
+                        <span class="hint m-0">Reported @FormatPht(report.CreatedAtUtc)</span>
+                    </div>
+
+                    <h2 class="card-title">@report.Reason</h2>
+
+                    @if (!string.IsNullOrWhiteSpace(report.Note))
+                    {
+                        <p class="card-meta" style="white-space: pre-line; color: var(--ink);">@report.Note</p>
+                    }
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                        @if (report.TargetType == ReportTargetType.Request)
+                        {
+                            <a class="button-outline" asp-controller="Requests" asp-action="Details" asp-route-id="@report.TargetId">View request</a>
+                            <a class="button-outline" asp-controller="Chat" asp-action="AdminView" asp-route-requestId="@report.TargetId">Inspect task chat</a>
+                        }
+                        else if (report.TargetType == ReportTargetType.User)
+                        {
+                            <a class="button-outline" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@report.TargetId">View reported user</a>
+                        }
+                        <a class="button-outline" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@report.ReporterId">View reporter</a>
+                    </div>
+
+                    <form asp-controller="Admin" asp-action="ModerateReport" method="post" class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+                        <input type="hidden" name="ReportId" value="@report.Id" />
+
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4">
+                                <label class="label" for="action-@report.Id">Moderation action</label>
+                                <select id="action-@report.Id" name="Action" class="input" required>
+                                    <option value="" selected disabled>Choose action</option>
+                                    <option value="@ReportStatus.Dismissed">Dismiss report</option>
+                                    <option value="@ReportStatus.Warned">Warn user</option>
+                                    <option value="@ReportStatus.Suspended">Suspend account</option>
+                                    @if (report.TargetType == ReportTargetType.Request)
+                                    {
+                                        <option value="@ReportStatus.Removed">Remove request</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="label" for="note-@report.Id">Admin note (optional)</label>
+                                <input id="note-@report.Id" name="AdminNote" type="text" class="input" maxlength="1000" placeholder="Optional note for logs / user notification" />
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="button button-primary w-100">Resolve report</button>
+                            </div>
+                        </div>
+                    </form>
+                </article>
+            }
+        </section>
+    }
+</div>

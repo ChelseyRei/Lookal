@@ -1,0 +1,119 @@
+@model Lookal.Web.ViewModels.NotificationListVm
+@{
+    ViewData["Title"] = "Notifications";
+
+    string FormatType(NotificationType type) => type switch
+    {
+        NotificationType.HelperOffered => "Helper offer",
+        NotificationType.HelperConfirmed => "Helper confirmed",
+        NotificationType.HelperDeclined => "Offer declined",
+        NotificationType.TaskStarted => "Task started",
+        NotificationType.TaskDelivered => "Task delivered",
+        NotificationType.PaymentConfirmed => "Payment",
+        NotificationType.TaskCompleted => "Completed",
+        NotificationType.TaskCancelled => "Cancelled",
+        NotificationType.TaskExpired => "Expired",
+        NotificationType.VerificationUpdated => "ID verification",
+        NotificationType.AccountWarning => "Account notice",
+        _ => type.ToString()
+    };
+
+    string FormatPht(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy · h:mm tt") + " PHT";
+}
+
+<div class="mx-auto" style="max-width: 1080px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Notifications</h1>
+            <p class="page-sub">
+                @if (Model.UnreadCount > 0)
+                {
+                    <span>You have <strong>@Model.UnreadCount</strong> unread @(Model.UnreadCount == 1 ? "notification" : "notifications").</span>
+                }
+                else
+                {
+                    <span>You're all caught up.</span>
+                }
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+            @if (Model.UnreadCount > 0)
+            {
+                <form asp-controller="Notifications" asp-action="MarkAllAsRead" method="post" class="m-0">
+                    <button type="submit" class="button button-primary button-compact">Mark all as read</button>
+                </form>
+            }
+            <a class="button button-secondary button-compact" asp-controller="Account" asp-action="Profile">Back to profile</a>
+        </div>
+    </div>
+
+    @if (Model.Notifications.Count == 0)
+    {
+        <section class="card mt-4">
+            <div class="d-flex align-items-start gap-3">
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                </span>
+                <div>
+                    <h2 class="card-title mt-0">No notifications yet</h2>
+                    <p class="card-meta">Updates about your errands, helper offers, verification status, and payments will appear here.</p>
+                </div>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="d-flex flex-column gap-3 mt-4">
+            @foreach (var item in Model.Notifications)
+            {
+                var isWarning = item.Type == NotificationType.AccountWarning;
+                <article class="card" style="@(!item.IsRead ? "border-left: 4px solid var(--vermilion);" : "")">
+                    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+                        <div class="d-flex align-items-start gap-3" style="min-width: 0; flex: 1;">
+                            <span class="profile-icon" style="@(isWarning ? "background: #FDECEA; color: var(--danger);" : "")">
+                                @if (isWarning)
+                                {
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                        <line x1="12" y1="9" x2="12" y2="13" />
+                                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                                    </svg>
+                                }
+                                else
+                                {
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                    </svg>
+                                }
+                            </span>
+                            <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="tag">@FormatType(item.Type)</span>
+                                    @if (!item.IsRead)
+                                    {
+                                        <span class="status" style="background: #FDECE7; color: var(--vermilion);">Unread</span>
+                                    }
+                                </div>
+                                <p class="m-0" style="line-height: 1.5; font-weight: @(item.IsRead ? "400" : "500");">@item.Body</p>
+                                <p class="hint mt-1 mb-0">@FormatPht(item.CreatedAtUtc)</p>
+                            </div>
+                        </div>
+
+                        @if (!item.IsRead)
+                        {
+                            <form asp-controller="Notifications" asp-action="MarkAsRead" asp-route-id="@item.Id" method="post" class="m-0 flex-shrink-0">
+                                <button type="submit" class="button-outline">Mark as read</button>
+                            </form>
+                        }
+                    </div>
+                </article>
+            }
+        </section>
+    }
+</div>

@@ -1,0 +1,212 @@
+@model Lookal.Web.ViewModels.EditRequestVm
+@{
+    ViewData["Title"] = "Edit request";
+    var initialDeadlineUtc = DateTime.SpecifyKind(Model.DeadlineUtc, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ssZ");
+}
+
+<div class="mx-auto" style="max-width: 680px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">Edit request</h1>
+            <p class="page-sub">You can update your errand details while the request is still open.</p>
+        </div>
+        <a class="button-outline flex-shrink-0" asp-controller="Requests" asp-action="Details" asp-route-id="@Model.Id">Back to details</a>
+    </div>
+
+    <section class="card mt-4">
+    <form asp-controller="Requests" asp-action="Edit" asp-route-id="@Model.Id" method="post" novalidate data-request-form>
+        <input asp-for="Id" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+        <div class="field">
+            <label asp-for="Title" class="label"></label>
+            <input asp-for="Title" class="input" />
+            <span asp-validation-for="Title" class="hint text-danger d-block"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Category" class="label"></label>
+            <select asp-for="Category" asp-items="Html.GetEnumSelectList<RequestCategory>()" class="input"></select>
+            <span asp-validation-for="Category" class="hint text-danger d-block"></span>
+        </div>
+
+        <div class="field">
+            <label asp-for="Description" class="label"></label>
+            <textarea asp-for="Description" class="input" rows="4" style="height: auto; padding: 12px 16px;"></textarea>
+            <span asp-validation-for="Description" class="hint text-danger d-block"></span>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-sm-6">
+                <div class="field">
+                    <label asp-for="Fee" class="label"></label>
+                    <div class="peso-input" data-peso-stepper data-min="20" data-max="100000">
+                        <input asp-for="Fee" asp-format="{0:0.##}" type="text" inputmode="decimal" class="input" />
+                        <div class="peso-spinners">
+                            <button type="button" data-step="1" tabindex="-1" aria-label="Increase fee by 1 peso">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15" /></svg>
+                            </button>
+                            <button type="button" data-step="-1" tabindex="-1" aria-label="Decrease fee by 1 peso">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="hint">Minimum fee is &#8369;20.</p>
+                    <span asp-validation-for="Fee" class="hint text-danger d-block"></span>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="field">
+                    <label asp-for="ItemBudget" class="label"></label>
+                    <div class="peso-input" data-peso-stepper data-min="0" data-max="100000">
+                        <input asp-for="ItemBudget" asp-format="{0:0.##}" type="text" inputmode="decimal" class="input" placeholder="Optional" />
+                        <div class="peso-spinners">
+                            <button type="button" data-step="1" tabindex="-1" aria-label="Increase item budget by 1 peso">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15" /></svg>
+                            </button>
+                            <button type="button" data-step="-1" tabindex="-1" aria-label="Decrease item budget by 1 peso">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="ItemBudget" class="hint text-danger d-block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="field">
+            <label class="label" for="deadlineLocal">Deadline (local time)</label>
+            <input id="deadlineLocal" type="datetime-local" class="input" required />
+            <input asp-for="DeadlineUtc" type="hidden" value="@initialDeadlineUtc" data-deadline-utc />
+            <p class="hint">Choose a deadline at least 30 minutes from now.</p>
+            <span asp-validation-for="DeadlineUtc" class="hint text-danger d-block"></span>
+        </div>
+
+        <div class="field">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <span class="label m-0">Approximate area coordinates</span>
+                <button type="button" class="button-outline" data-use-location>Use my current location</button>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-6">
+                    <label asp-for="Lat" class="hint d-block mb-1 mt-0">Latitude</label>
+                    <input asp-for="Lat" type="number" step="any" class="input" data-lat-input />
+                    <span asp-validation-for="Lat" class="hint text-danger d-block"></span>
+                </div>
+                <div class="col-sm-6">
+                    <label asp-for="Lng" class="hint d-block mb-1 mt-0">Longitude</label>
+                    <input asp-for="Lng" type="number" step="any" class="input" data-lng-input />
+                    <span asp-validation-for="Lng" class="hint text-danger d-block"></span>
+                </div>
+            </div>
+            <p class="hint" data-location-status>Used for community matching.</p>
+        </div>
+
+        <div class="field">
+            <label asp-for="ExactAddress" class="label"></label>
+            <input asp-for="ExactAddress" class="input" autocomplete="street-address" />
+            <span asp-validation-for="ExactAddress" class="hint text-danger d-block"></span>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="button button-primary button-compact">Save changes</button>
+            <a class="button button-secondary button-compact" asp-controller="Requests" asp-action="Details" asp-route-id="@Model.Id">Cancel</a>
+        </div>
+    </form>
+</section>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var form = document.querySelector('[data-request-form]');
+            var localInput = document.getElementById('deadlineLocal');
+            var utcInput = document.querySelector('[data-deadline-utc]');
+
+            function toLocalInputValue(date) {
+                var pad = function (n) { return String(n).padStart(2, '0'); };
+                return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+                    'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+            }
+
+            function syncUtc() {
+                if (!localInput || !utcInput || !localInput.value) return;
+                var parsed = new Date(localInput.value);
+                if (!isNaN(parsed.getTime())) {
+                    utcInput.value = parsed.toISOString();
+                }
+            }
+
+            if (localInput && utcInput && utcInput.value) {
+                var initial = new Date(utcInput.value);
+                if (!isNaN(initial.getTime())) {
+                    localInput.value = toLocalInputValue(initial);
+                }
+                localInput.addEventListener('change', syncUtc);
+                if (form) form.addEventListener('submit', syncUtc);
+            }
+
+            var locBtn = document.querySelector('[data-use-location]');
+            var latInput = document.querySelector('[data-lat-input]');
+            var lngInput = document.querySelector('[data-lng-input]');
+            var statusEl = document.querySelector('[data-location-status]');
+
+            if (locBtn && latInput && lngInput) {
+                locBtn.addEventListener('click', function () {
+                    if (!navigator.geolocation) {
+                        if (statusEl) statusEl.textContent = 'GPS is not supported in this browser. Enter coordinates manually.';
+                        return;
+                    }
+                    if (statusEl) statusEl.textContent = 'Detecting your location...';
+                    navigator.geolocation.getCurrentPosition(
+                        function (pos) {
+                            latInput.value = pos.coords.latitude.toFixed(6);
+                            lngInput.value = pos.coords.longitude.toFixed(6);
+                            if (statusEl) statusEl.textContent = 'Location filled from your device.';
+                        },
+                        function () {
+                            if (statusEl) statusEl.textContent = 'Could not access GPS. You can type your latitude and longitude manually.';
+                        },
+                        { timeout: 10000 }
+                    );
+                });
+            }
+
+            document.querySelectorAll('[data-peso-stepper]').forEach(function (group) {
+                var input = group.querySelector('input');
+                var min = parseFloat(group.getAttribute('data-min')) || 0;
+                var max = parseFloat(group.getAttribute('data-max')) || 100000;
+                if (!input) return;
+
+                function adjust(delta) {
+                    var current = parseFloat(input.value);
+                    var next = isNaN(current) ? (delta > 0 ? Math.max(min, 1) : min) : current + delta;
+                    next = Math.min(max, Math.max(min, Math.round(next * 100) / 100));
+                    input.value = Number.isInteger(next) ? String(next) : next.toFixed(2).replace(/0$/, '');
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                group.querySelectorAll('[data-step]').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        adjust(parseFloat(btn.getAttribute('data-step')));
+                    });
+                });
+
+                input.addEventListener('keydown', function (e) {
+                    if (e.key === 'ArrowUp') { e.preventDefault(); adjust(1); }
+                    if (e.key === 'ArrowDown') { e.preventDefault(); adjust(-1); }
+                });
+
+                input.addEventListener('blur', function () {
+                    if (!input.value.trim()) return;
+                    var val = parseFloat(input.value);
+                    if (!isNaN(val)) {
+                        var rounded = Math.round(val * 100) / 100;
+                        input.value = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+                    }
+                });
+            });
+        })();
+    </script>
+}

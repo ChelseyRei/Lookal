@@ -301,6 +301,48 @@ select {
   letter-spacing: 0.3em;
 }
 
+.peso-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.peso-input .input {
+  padding-right: 42px;
+}
+
+.peso-spinners {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  bottom: 6px;
+  width: 28px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line-soft);
+}
+
+.peso-spinners button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.peso-spinners button:hover {
+  color: var(--navy);
+}
+
+.peso-spinners .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .hint {
   margin-top: 6px;
   font-size: 14px;
@@ -731,6 +773,37 @@ select {
 
 .star {
   color: var(--accent);
+}
+
+.profile-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--tag);
+  color: var(--navy);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-top: 24px;
+}
+
+@media (max-width: 991.98px) {
+  .profile-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Phone bottom navigation */
