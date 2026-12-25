@@ -18,17 +18,20 @@ public class AccountController : Controller
     private readonly IOtpService _otp;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly ICommunityService _communities;
+    private readonly IRatingService _ratings;
 
     public AccountController(
         AccountService accounts,
         IOtpService otp,
         SignInManager<ApplicationUser> signInManager,
-        ICommunityService communities)
+        ICommunityService communities,
+        IRatingService ratings)
     {
         _accounts = accounts;
         _otp = otp;
         _signInManager = signInManager;
         _communities = communities;
+        _ratings = ratings;
     }
 
     [HttpGet]
@@ -193,11 +196,31 @@ public class AccountController : Controller
     [Authorize]
     public IActionResult VerifyId() => View();
 
+    // pinapasa ung profile details, current community, at reputation summary sa account/profile
     [Authorize]
-    public IActionResult Profile()
+    [HttpGet]
+    public async Task<IActionResult> Profile(CancellationToken cancellationToken)
     {
         ViewData["NavActive"] = "profile";
-        return View();
+
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return RedirectToAction(nameof(Login));
+
+        var profile = await _accounts.GetProfileSummaryAsync(userId, cancellationToken);
+        if (profile is null)
+            return RedirectToAction(nameof(Login));
+
+        var currentCommunity = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
+        var reputation = await _ratings.GetUserReputationAsync(userId, cancellationToken);
+
+        return View(new ProfileVm
+        {
+            FullName = profile.FullName,
+            PhoneNumber = profile.PhoneNumber,
+            VerificationStatus = profile.VerificationStatus,
+            CommunityName = currentCommunity?.Name,
+            Reputation = reputation
+        });
     }
 
     // Reads the pending registration without removing it, so it survives the next request.

@@ -19,6 +19,12 @@ public sealed record RegistrationStart(
     string? ErrorField = null,
     string? ErrorMessage = null);
 
+// read-only summary ng basic profile info ng user pra sa account/profile
+public sealed record UserProfileDto(
+    string FullName,
+    string PhoneNumber,
+    VerificationStatus VerificationStatus);
+
 public sealed class AccountService
 {
     private readonly UserManager<ApplicationUser> _userManager;
@@ -80,6 +86,21 @@ public sealed class AccountService
 
         var result = await _userManager.CreateAsync(user);
         return (user, result);
+    }
+
+    // read-only lookup ng basic profile info gamit ung asnotracking query pra di kailangan ng appdbcontext sa controller
+    public async Task<UserProfileDto?> GetProfileSummaryAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _userManager.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new UserProfileDto(
+                u.FullName,
+                u.PhoneNumber ?? u.UserName ?? string.Empty,
+                u.VerificationStatus))
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     // E-102 format rule. Accepts 09XX XXX XXXX or +639XX XXX XXXX, with spaces or dashes allowed.
