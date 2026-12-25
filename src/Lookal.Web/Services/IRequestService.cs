@@ -19,6 +19,7 @@ public interface IRequestService
     Task<IReadOnlyList<RequestSummaryDto>> GetCommunityFeedAsync(
         Guid viewerUserId,
         RequestCategory? category = null,
+        string? sortBy = null,
         CancellationToken cancellationToken = default);
 
     Task<RequestDetailDto?> GetRequestByIdAsync(

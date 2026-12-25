@@ -17,14 +17,8 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
-    {
-        var items = User.IsInRole(DbInitializer.AdminRoleName)
-            ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
-            : await _communities.GetActiveCommunitiesAsync(cancellationToken);
-
-        return View(new CommunityListVm { Communities = items });
-    }
+    public async Task<IActionResult> Index(CancellationToken cancellationToken) =>
+        View(await BuildCommunityListVmAsync(null, cancellationToken));
 
     // kapag galing sa onboarding (step 3), tutuloy sa verifyid pag success at babalik sa step 3 pag error
     [HttpPost]
@@ -42,11 +36,7 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
                 return RedirectToAction("JoinCommunity", "Account");
             }
 
-            var items = User.IsInRole(DbInitializer.AdminRoleName)
-                ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
-                : await _communities.GetActiveCommunitiesAsync(cancellationToken);
-
-            return View("Index", new CommunityListVm { Communities = items, JoinForm = model });
+            return View("Index", await BuildCommunityListVmAsync(model, cancellationToken));
         }
 
         var result = await _communities.JoinCommunityAsync(CurrentUserId, model.InviteCode, cancellationToken);
@@ -62,6 +52,58 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         return fromOnboarding
             ? RedirectToAction("VerifyId", "Account")
             : RedirectToAction("Index", "Requests");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Choose(
+        Guid communityId,
+        bool fromOnboarding = false,
+        CancellationToken cancellationToken = default)
+    {
+        // admins manage communities, di sila sumasali
+        if (User.IsInRole(DbInitializer.AdminRoleName))
+        {
+            TempData["Error"] = "Admins manage communities instead of joining one.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var result = await _communities.JoinCommunityByIdAsync(CurrentUserId, communityId, cancellationToken);
+        if (!result.Succeeded)
+        {
+            SetTempDataError(result.Errors);
+            return fromOnboarding
+                ? RedirectToAction("JoinCommunity", "Account")
+                : RedirectToAction(nameof(Index));
+        }
+
+        TempData["Success"] = $"You joined {result.Value!.Name}.";
+        return fromOnboarding
+            ? RedirectToAction("VerifyId", "Account")
+            : RedirectToAction("Index", "Requests");
+    }
+
+    private async Task<CommunityListVm> BuildCommunityListVmAsync(
+        JoinCommunityVm? joinForm,
+        CancellationToken cancellationToken)
+    {
+        var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
+        var items = isAdmin
+            ? await _communities.GetAllCommunitiesForAdminAsync(cancellationToken)
+            : await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+        var current = isAdmin
+            ? null
+            : await _communities.GetUserCurrentCommunityAsync(CurrentUserId, cancellationToken);
+
+        return new CommunityListVm
+        {
+            Communities = items,
+            JoinForm = joinForm ?? new JoinCommunityVm(),
+            CurrentCommunityId = current?.Id,
+            CurrentCommunityName = current?.Name,
+            FromOnboarding = false
+        };
     }
 
     [HttpGet]

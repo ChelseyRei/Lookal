@@ -496,4 +496,112 @@ public class RequestServiceTests
         Assert.That(blockerViewerView, Is.Null);
         Assert.That(adminView, Is.Not.Null);
     }
+
+    [Test]
+    public async Task GetCommunityFeedAsync_SortByFee_OrdersByHighestFeeThenSoonestDeadline()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
+        var requester = CreateUser("+639171001001", "Ana", comm.Id);
+        var viewer = CreateUser("+639171001002", "Ben", comm.Id);
+
+        var lowFeeSoon = new ErrandRequest(
+            requester.Id, comm.Id, "Low fee soon", "Details", RequestCategory.Errands,
+            14.60, 120.99, BaseUtc.AddHours(1), 30m, createdAtUtc: BaseUtc);
+        var highFeeLater = new ErrandRequest(
+            requester.Id, comm.Id, "High fee later", "Details", RequestCategory.Errands,
+            14.60, 120.99, BaseUtc.AddHours(4), 100m, createdAtUtc: BaseUtc.AddMinutes(1));
+        var highFeeSooner = new ErrandRequest(
+            requester.Id, comm.Id, "High fee sooner", "Details", RequestCategory.Errands,
+            14.60, 120.99, BaseUtc.AddHours(2), 100m, createdAtUtc: BaseUtc.AddMinutes(2));
+
+        db.Set<Community>().Add(comm);
+        db.Users.AddRange(requester, viewer);
+        db.Set<ErrandRequest>().AddRange(lowFeeSoon, highFeeLater, highFeeSooner);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(10)));
+
+        // act
+        var feed = await service.GetCommunityFeedAsync(viewer.Id, sortBy: " FEE ");
+
+        // assert
+        Assert.That(
+            feed.Select(r => r.Title),
+            Is.EqualTo(new[] { "High fee sooner", "High fee later", "Low fee soon" }));
+    }
+
+    [Test]
+    public async Task GetCommunityFeedAsync_SortByNewest_OrdersByMostRecentlyCreatedFirst()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
+        var requester = CreateUser("+639171001003", "Ana", comm.Id);
+        var viewer = CreateUser("+639171001004", "Ben", comm.Id);
+
+        var oldest = new ErrandRequest(
+            requester.Id, comm.Id, "Oldest", "Details", RequestCategory.Groceries,
+            14.60, 120.99, BaseUtc.AddHours(1), 50m, createdAtUtc: BaseUtc);
+        var middle = new ErrandRequest(
+            requester.Id, comm.Id, "Middle", "Details", RequestCategory.Groceries,
+            14.60, 120.99, BaseUtc.AddHours(3), 80m, createdAtUtc: BaseUtc.AddMinutes(5));
+        var newest = new ErrandRequest(
+            requester.Id, comm.Id, "Newest", "Details", RequestCategory.Groceries,
+            14.60, 120.99, BaseUtc.AddHours(2), 40m, createdAtUtc: BaseUtc.AddMinutes(10));
+
+        db.Set<Community>().Add(comm);
+        db.Users.AddRange(requester, viewer);
+        db.Set<ErrandRequest>().AddRange(oldest, middle, newest);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(15)));
+
+        // act
+        var feed = await service.GetCommunityFeedAsync(viewer.Id, sortBy: "newest");
+
+        // assert
+        Assert.That(
+            feed.Select(r => r.Title),
+            Is.EqualTo(new[] { "Newest", "Middle", "Oldest" }));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("invalid")]
+    [TestCase("deadline")]
+    public async Task GetCommunityFeedAsync_WhenSortByNullOrInvalid_DefaultsToSoonestDeadline(string? sortBy)
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
+        var requester = CreateUser("+639171001005", "Ana", comm.Id);
+        var viewer = CreateUser("+639171001006", "Ben", comm.Id);
+
+        var latestDeadline = new ErrandRequest(
+            requester.Id, comm.Id, "Latest", "Details", RequestCategory.Medicine,
+            14.60, 120.99, BaseUtc.AddHours(5), 200m, createdAtUtc: BaseUtc.AddMinutes(10));
+        var soonestDeadline = new ErrandRequest(
+            requester.Id, comm.Id, "Soonest", "Details", RequestCategory.Medicine,
+            14.60, 120.99, BaseUtc.AddHours(1), 25m, createdAtUtc: BaseUtc);
+        var midDeadline = new ErrandRequest(
+            requester.Id, comm.Id, "Mid", "Details", RequestCategory.Medicine,
+            14.60, 120.99, BaseUtc.AddHours(3), 100m, createdAtUtc: BaseUtc.AddMinutes(5));
+
+        db.Set<Community>().Add(comm);
+        db.Users.AddRange(requester, viewer);
+        db.Set<ErrandRequest>().AddRange(latestDeadline, soonestDeadline, midDeadline);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(15)));
+
+        // act
+        var feed = await service.GetCommunityFeedAsync(viewer.Id, sortBy: sortBy);
+
+        // assert
+        Assert.That(
+            feed.Select(r => r.Title),
+            Is.EqualTo(new[] { "Soonest", "Mid", "Latest" }));
+    }
 }

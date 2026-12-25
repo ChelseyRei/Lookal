@@ -19,9 +19,13 @@ public sealed class RequestsController : AuthenticatedControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(RequestCategory? category, CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(
+        RequestCategory? category = null,
+        string? sortBy = null,
+        CancellationToken cancellationToken = default)
     {
-        var items = await _requests.GetCommunityFeedAsync(CurrentUserId, category, cancellationToken);
+        var normalizedSort = NormalizeSortBy(sortBy);
+        var items = await _requests.GetCommunityFeedAsync(CurrentUserId, category, normalizedSort, cancellationToken);
         var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
         var showBanner = !isAdmin
             && await _requests.GetUserVerificationStatusAsync(CurrentUserId, cancellationToken) != VerificationStatus.Verified;
@@ -29,12 +33,21 @@ public sealed class RequestsController : AuthenticatedControllerBase
         var vm = new RequestFeedVm
         {
             SelectedCategory = category,
+            SortBy = normalizedSort,
             ShowVerificationBanner = showBanner,
             Requests = items
         };
 
         return View(vm);
     }
+
+    private static string NormalizeSortBy(string? sortBy) =>
+        sortBy?.Trim().ToLowerInvariant() switch
+        {
+            "fee" => "fee",
+            "newest" => "newest",
+            _ => "deadline"
+        };
 
     [HttpGet]
     public async Task<IActionResult> MyRequests(CancellationToken cancellationToken)

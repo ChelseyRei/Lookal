@@ -175,4 +175,50 @@ public class AccountServiceTests
         Assert.That(devWrong, Is.False);
         Assert.That(prodValid, Is.False);
     }
+
+    [Test]
+    public async Task GetProfileSummaryAsync_WhenUserExists_ReturnsExpectedProfileFields()
+    {
+        // arrange
+        await using var provider = CreateProvider().Provider;
+        using var scope = provider.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "+639175551234",
+            PhoneNumber = "+639175551234",
+            FullName = "Elena Torres",
+            DateOfBirth = new DateOnly(1996, 8, 15),
+            VerificationStatus = VerificationStatus.Verified
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var summary = await accounts.GetProfileSummaryAsync(user.Id);
+
+        // assert
+        Assert.That(summary, Is.Not.Null);
+        Assert.That(summary!.FullName, Is.EqualTo("Elena Torres"));
+        Assert.That(summary.PhoneNumber, Is.EqualTo("+639175551234"));
+        Assert.That(summary.VerificationStatus, Is.EqualTo(VerificationStatus.Verified));
+    }
+
+    [Test]
+    public async Task GetProfileSummaryAsync_WhenUserMissing_ReturnsNull()
+    {
+        // arrange
+        await using var provider = CreateProvider().Provider;
+        using var scope = provider.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+
+        // act
+        var summary = await accounts.GetProfileSummaryAsync(Guid.NewGuid());
+
+        // assert
+        Assert.That(summary, Is.Null);
+    }
 }
