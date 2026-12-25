@@ -138,6 +138,7 @@ public sealed class RequestService : IRequestService
     public async Task<IReadOnlyList<RequestSummaryDto>> GetCommunityFeedAsync(
         Guid viewerUserId,
         RequestCategory? category = null,
+        string? sortBy = null,
         CancellationToken cancellationToken = default)
     {
         // asnotracking pra mas mabilis ung query kasi read-only lng naman, di magssave
@@ -171,8 +172,15 @@ public sealed class RequestService : IRequestService
         if (category.HasValue)
             query = query.Where(r => r.Category == category.Value);
 
-        var rawItems = await query
-            .OrderBy(r => r.DeadlineUtc)
+        // fallback to soonest deadline pag empty or unknown sortBy
+        var orderedQuery = sortBy?.Trim().ToLowerInvariant() switch
+        {
+            "fee" => query.OrderByDescending(r => r.Fee).ThenBy(r => r.DeadlineUtc),
+            "newest" => query.OrderByDescending(r => r.CreatedAtUtc),
+            _ => query.OrderBy(r => r.DeadlineUtc)
+        };
+
+        var rawItems = await orderedQuery
             .Select(r => new
             {
                 r.Id,

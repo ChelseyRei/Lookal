@@ -8,6 +8,7 @@ namespace Lookal.Web.ViewModels;
 public sealed class RequestFeedVm
 {
     public RequestCategory? SelectedCategory { get; set; }
+    public string? SortBy { get; set; }
     public bool ShowVerificationBanner { get; set; }
     public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
 }
