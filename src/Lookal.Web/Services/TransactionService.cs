@@ -88,7 +88,24 @@ public sealed class TransactionService : ITransactionService
             }
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ServiceResult<TransactionDto>.Fail(
+                "CONCURRENCY",
+                string.Empty,
+                "Payment confirmation conflicted with another update. Please try again.");
+        }
+        catch (DbUpdateException)
+        {
+            return ServiceResult<TransactionDto>.Fail(
+                "CONCURRENCY",
+                string.Empty,
+                "Payment confirmation conflicted with another update. Please try again.");
+        }
 
         return ServiceResult<TransactionDto>.Ok(ToDto(transaction, request));
     }

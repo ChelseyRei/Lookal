@@ -9,12 +9,16 @@ public sealed class RatingConfiguration : IEntityTypeConfiguration<Rating>
 {
     public void Configure(EntityTypeBuilder<Rating> builder)
     {
-        builder.ToTable("Ratings");
+        builder.ToTable("Ratings", t =>
+        {
+            t.HasCheckConstraint("CK_Ratings_Stars_Range", "\"Stars\" >= 1 AND \"Stars\" <= 5");
+            t.HasCheckConstraint("CK_Ratings_NoSelfRate", "\"RaterId\" <> \"RateeId\"");
+        });
 
         builder.HasKey(r => r.Id);
 
         builder.Property(r => r.Stars).IsRequired();
-        builder.Property(r => r.Comment).HasMaxLength(1000);
+        builder.Property(r => r.Comment).HasMaxLength(300);
         builder.Property(r => r.CreatedAtUtc).IsRequired();
 
         builder.HasOne(r => r.Request)

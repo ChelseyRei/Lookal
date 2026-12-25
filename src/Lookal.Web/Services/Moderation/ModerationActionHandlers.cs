@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lookal.Web.Services.Moderation;
 
-// polymorphism - handler pra sa dismiss action (wla penalty, resolve lng ung report as dismissed)
+// polymorphism - handler pra sa dismiss action (wla penalty, resolve lng ung report as dismissed + log resolution note)
 public sealed class DismissModerationHandler : IModerationActionHandler
 {
     public ReportStatus Action => ReportStatus.Dismissed;
@@ -16,7 +16,7 @@ public sealed class DismissModerationHandler : IModerationActionHandler
         DateTime utcNow,
         CancellationToken cancellationToken = default)
     {
-        report.Resolve(adminUserId, ReportStatus.Dismissed, utcNow);
+        report.Resolve(adminUserId, ReportStatus.Dismissed, utcNow, adminNote);
         return Task.FromResult(ServiceResult.Ok());
     }
 }
@@ -49,13 +49,13 @@ public sealed class WarnModerationHandler : IModerationActionHandler
             : $"Warning: {adminNote.Trim()}";
 
         _db.Set<Notification>().Add(new Notification(targetUserId.Value, NotificationType.AccountWarning, warningBody, utcNow));
-        report.Resolve(adminUserId, ReportStatus.Warned, utcNow);
+        report.Resolve(adminUserId, ReportStatus.Warned, utcNow, adminNote);
 
         return ServiceResult.Ok();
     }
 }
 
-// polymorphism - handler pra sa suspend action (siniset ung applicationuser.status = suspended at nagpapadala ng warning)
+// polymorphism - handler pra sa suspend action (siniset ung applicationuser.status = suspended, bawal i-suspend ung admin)
 public sealed class SuspendModerationHandler : IModerationActionHandler
 {
     private readonly AppDbContext _db;
@@ -78,6 +78,12 @@ public sealed class SuspendModerationHandler : IModerationActionHandler
         if (targetUserId is null)
             return ServiceResult.Fail("NOT_FOUND", string.Empty, "Reported user could not be found.");
 
+        if (targetUserId.Value == adminUserId ||
+            await AdminRoleChecker.IsAdminAsync(_db, targetUserId.Value, cancellationToken))
+        {
+            return ServiceResult.Fail("FORBIDDEN", string.Empty, "Administrator accounts cannot be suspended.");
+        }
+
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == targetUserId.Value, cancellationToken);
         if (user is null)
             return ServiceResult.Fail("NOT_FOUND", string.Empty, "Reported user account was not found.");
@@ -89,13 +95,13 @@ public sealed class SuspendModerationHandler : IModerationActionHandler
             : $"Your account has been suspended: {adminNote.Trim()}";
 
         _db.Set<Notification>().Add(new Notification(user.Id, NotificationType.AccountWarning, notice, utcNow));
-        report.Resolve(adminUserId, ReportStatus.Suspended, utcNow);
+        report.Resolve(adminUserId, ReportStatus.Suspended, utcNow, adminNote);
 
         return ServiceResult.Ok();
     }
 }
 
-// polymorphism - handler pra sa remove action (cinacancel/tinatago ung nireport na errandrequest)
+// polymorphism - handler pra sa remove action (cinacancel/tinatago ung nireport na errandrequest + notify requester at assigned helper)
 public sealed class RemoveModerationHandler : IModerationActionHandler
 {
     private readonly AppDbContext _db;
@@ -133,18 +139,25 @@ public sealed class RemoveModerationHandler : IModerationActionHandler
             return ServiceResult.Fail("INVALID_STATUS", string.Empty, ex.Message);
         }
 
-        var body = string.IsNullOrWhiteSpace(adminNote)
+        var requesterBody = string.IsNullOrWhiteSpace(adminNote)
             ? $"Your request \"{request.Title}\" was removed by an admin ({report.Reason})."
             : $"Your request \"{request.Title}\" was removed: {adminNote.Trim()}";
 
-        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, body, utcNow));
-        report.Resolve(adminUserId, ReportStatus.Removed, utcNow);
+        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, requesterBody, utcNow));
+
+        if (request.HelperId.HasValue)
+        {
+            var helperBody = $"Task \"{request.Title}\" was removed by an administrator.";
+            _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.TaskCancelled, helperBody, utcNow));
+        }
+
+        report.Resolve(adminUserId, ReportStatus.Removed, utcNow, adminNote);
 
         return ServiceResult.Ok();
     }
 }
 
-// helper pra malaman ung target user id kahit user o request ung nireport
+// helper pra malaman ung target user id kahit user, request, o message ung nireport
 internal static class ModerationTargetResolver
 {
     public static async Task<Guid?> ResolveTargetUserIdAsync(

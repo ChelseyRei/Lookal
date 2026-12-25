@@ -48,6 +48,28 @@ public sealed class LocalPrivateFileStorageService : IFileStorageService
         string relativePath,
         CancellationToken cancellationToken = default)
     {
+        var fullPath = ResolveSafePrivatePath(relativePath);
+        if (fullPath is null || !File.Exists(fullPath))
+            return null;
+
+        return await File.ReadAllBytesAsync(fullPath, cancellationToken);
+    }
+
+    public Task DeletePrivateFileAsync(
+        string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var fullPath = ResolveSafePrivatePath(relativePath);
+        if (fullPath is not null && File.Exists(fullPath))
+            File.Delete(fullPath);
+
+        return Task.CompletedTask;
+    }
+
+    private string? ResolveSafePrivatePath(string? relativePath)
+    {
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
             return null;
 
@@ -63,12 +85,8 @@ public sealed class LocalPrivateFileStorageService : IFileStorageService
             ? _basePrivateDirectory
             : _basePrivateDirectory + Path.DirectorySeparatorChar;
 
-        if (!fullPath.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase))
-            return null;
-
-        if (!File.Exists(fullPath))
-            return null;
-
-        return await File.ReadAllBytesAsync(fullPath, cancellationToken);
+        return fullPath.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase)
+            ? fullPath
+            : null;
     }
 }

@@ -10,26 +10,35 @@ namespace Lookal.Web.Controllers;
 public sealed class RequestsController : AuthenticatedControllerBase
 {
     private readonly IRequestService _requests;
-    private readonly TimeProvider _timeProvider;
 
-    public RequestsController(IRequestService requests, TimeProvider? timeProvider = null)
+    public RequestsController(IRequestService requests)
     {
         _requests = requests;
-        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(RequestCategory? category, CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(
+        RequestCategory? category = null,
+        string? sortBy = null,
+        CancellationToken cancellationToken = default)
     {
-        var items = await _requests.GetCommunityFeedAsync(CurrentUserId, category, cancellationToken);
+        var normalizedSort = RequestFeedSort.Normalize(sortBy);
         var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
-        var showBanner = !isAdmin
-            && await _requests.GetUserVerificationStatusAsync(CurrentUserId, cancellationToken) != VerificationStatus.Verified;
+
+        var verificationStatus = isAdmin
+            ? VerificationStatus.Verified
+            : await _requests.GetUserVerificationStatusAsync(CurrentUserId, cancellationToken);
+
+        var items = isAdmin
+            ? await _requests.GetAllOpenRequestsForAdminAsync(category, normalizedSort, cancellationToken)
+            : await _requests.GetCommunityFeedAsync(CurrentUserId, category, normalizedSort, cancellationToken);
 
         var vm = new RequestFeedVm
         {
             SelectedCategory = category,
-            ShowVerificationBanner = showBanner,
+            SortBy = normalizedSort,
+            CurrentVerificationStatus = verificationStatus,
+            ShowVerificationBanner = !isAdmin && verificationStatus != VerificationStatus.Verified,
             Requests = items
         };
 
@@ -48,17 +57,25 @@ public sealed class RequestsController : AuthenticatedControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> MyTasks(CancellationToken cancellationToken)
+    public async Task<IActionResult> MyTasks(string? tab = null, CancellationToken cancellationToken = default)
     {
-        var items = await _requests.GetHelperActiveTasksAsync(CurrentUserId, cancellationToken);
+        var normalizedTab = string.Equals(tab?.Trim(), "history", StringComparison.OrdinalIgnoreCase)
+            ? "history"
+            : "active";
+
+        var activeItems = await _requests.GetHelperActiveTasksAsync(CurrentUserId, cancellationToken);
+        var historyItems = await _requests.GetHelperTaskHistoryAsync(CurrentUserId, cancellationToken);
+
         return View(new RequestListVm
         {
             Heading = "My tasks",
-            Requests = items
+            ActiveTab = normalizedTab,
+            Requests = normalizedTab == "history" ? historyItems : activeItems,
+            HistoryRequests = historyItems
         });
     }
 
-    // nakatago ung exact address at coords sa service kung di pa confirmed ung helper
+    // nakatago ung exact address at coords sa service kung di pa confirmed ung helper, kasama action eligibility flags
     [HttpGet]
     public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
     {
@@ -69,39 +86,15 @@ public sealed class RequestsController : AuthenticatedControllerBase
 
         var isRequester = detail.RequesterId == CurrentUserId;
         var isAssignedHelper = detail.HelperId.HasValue && detail.HelperId.Value == CurrentUserId;
-        var isParticipant = isRequester || isAssignedHelper;
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-
-        var canChat = isParticipant && (
-            detail.Status is RequestStatus.Accepted
-                or RequestStatus.InProgress
-                or RequestStatus.Delivered
-                or RequestStatus.AwaitingPayment
-                or RequestStatus.Paid
-            || (detail.Status == RequestStatus.Completed
-                && detail.CompletedAtUtc.HasValue
-                && utcNow <= detail.CompletedAtUtc.Value.Add(ChatService.PostCompletionChatWindow)));
-
-        var actorConfirmedPayment = isRequester
-            ? detail.RequesterConfirmedPayment
-            : detail.HelperConfirmedPayment;
-
-        var canConfirmPayment = isParticipant
-            && detail.Status is RequestStatus.Delivered or RequestStatus.AwaitingPayment
-            && !actorConfirmedPayment;
-
-        var canSubmitRating = isParticipant
-            && detail.Status is RequestStatus.Paid or RequestStatus.Completed
-            && !detail.CurrentUserHasRated;
 
         var vm = new RequestDetailVm
         {
             Request = detail,
             IsRequester = isRequester,
             IsAssignedHelper = isAssignedHelper,
-            CanChat = canChat,
-            CanConfirmPayment = canConfirmPayment,
-            CanSubmitRating = canSubmitRating
+            CanChat = detail.CanChat,
+            CanConfirmPayment = detail.CanConfirmPayment,
+            CanSubmitRating = detail.CanSubmitRating
         };
 
         return View(vm);

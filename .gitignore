@@ -430,6 +430,7 @@ FodyWeavers.xsd
 # Sensitive uploads (ID photos, selfies, request photos)
 /uploads/
 /src/Lookal.Web/wwwroot/uploads/
+/src/Lookal.Web/App_Data/
 .env
 
 bin/

@@ -34,6 +34,12 @@ public sealed class CommunitiesController : AuthenticatedControllerBase
         bool fromOnboarding = false,
         CancellationToken cancellationToken = default)
     {
+        if (User.IsInRole(DbInitializer.AdminRoleName))
+        {
+            TempData["Error"] = "Admins manage communities instead of joining one.";
+            return RedirectToAction(nameof(Index));
+        }
+
         if (!ModelState.IsValid)
         {
             if (fromOnboarding)

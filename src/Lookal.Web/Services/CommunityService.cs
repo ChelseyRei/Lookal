@@ -152,6 +152,9 @@ public sealed class CommunityService : ICommunityService
         if (user.Status == AccountStatus.Suspended)
             return ServiceResult<CommunitySummaryDto>.Fail("E-501", string.Empty, TaskErrorMessages.E501);
 
+        if (await AdminRoleChecker.IsAdminAsync(_db, userId, cancellationToken))
+            return ServiceResult<CommunitySummaryDto>.Fail("FORBIDDEN", string.Empty, "Admins manage communities instead of joining one.");
+
         var normalizedCode = inviteCode.Trim().ToUpperInvariant();
 
         var community = await _db.Set<Community>()

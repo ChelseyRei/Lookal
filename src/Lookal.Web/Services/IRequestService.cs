@@ -19,6 +19,12 @@ public interface IRequestService
     Task<IReadOnlyList<RequestSummaryDto>> GetCommunityFeedAsync(
         Guid viewerUserId,
         RequestCategory? category = null,
+        string? sortBy = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RequestSummaryDto>> GetAllOpenRequestsForAdminAsync(
+        RequestCategory? category = null,
+        string? sortBy = null,
         CancellationToken cancellationToken = default);
 
     Task<RequestDetailDto?> GetRequestByIdAsync(
@@ -36,6 +42,10 @@ public interface IRequestService
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RequestSummaryDto>> GetHelperActiveTasksAsync(
+        Guid helperId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RequestSummaryDto>> GetHelperTaskHistoryAsync(
         Guid helperId,
         CancellationToken cancellationToken = default);
 
@@ -79,4 +89,6 @@ public interface IRequestService
     Task<int> ReleaseTimedOutConfirmationsAsync(CancellationToken cancellationToken = default);
 
     Task<int> AutoConfirmDeliveriesAsync(CancellationToken cancellationToken = default);
+
+    Task<int> AutoCompletePaidRequestsAsync(CancellationToken cancellationToken = default);
 }

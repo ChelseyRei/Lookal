@@ -17,18 +17,23 @@ builder.Services.AddDbContext<AppDbContext>(options =>
             maxRetryDelay: TimeSpan.FromSeconds(5),
             errorCodesToAdd: null)));
 
-// Password rules live in RegisterViewModel. Identity's password validators don't run here,
-// because the password is hashed before the account is created.
+// Keep Identity password options aligned with RegisterViewModel so DbInitializer seeding accepts the same 8+ char letter+digit passwords.
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
     {
         options.User.RequireUniqueEmail = false;
+        options.Password.RequiredLength = 8;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
     })
     .AddEntityFrameworkStores<AppDbContext>();
 
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<IAccountService>(sp => sp.GetRequiredService<AccountService>());
 
 // dev-only ung developmentotpservice pra di tahimik na ma-reject lahat ng otp sa production
 if (builder.Environment.IsDevelopment())

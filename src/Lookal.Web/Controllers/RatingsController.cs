@@ -1,3 +1,4 @@
+using Lookal.Web.Data;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Mvc;
@@ -41,7 +42,17 @@ public sealed class RatingsController : AuthenticatedControllerBase
     public async Task<IActionResult> Reputation(Guid? userId, CancellationToken cancellationToken)
     {
         var targetId = userId ?? CurrentUserId;
-        var summary = await _ratings.GetUserReputationAsync(targetId, cancellationToken);
-        return View(new UserReputationVm { Reputation = summary });
+        var isAdmin = User.IsInRole(DbInitializer.AdminRoleName);
+
+        var result = await _ratings.GetVisibleUserReputationAsync(
+            targetId,
+            CurrentUserId,
+            isAdmin,
+            cancellationToken);
+
+        if (!result.Succeeded || result.Value is null)
+            return NotFound();
+
+        return View(new UserReputationVm { Reputation = result.Value });
     }
 }

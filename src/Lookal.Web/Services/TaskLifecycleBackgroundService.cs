@@ -40,13 +40,17 @@ public sealed class TaskLifecycleBackgroundService : BackgroundService
 
                 var result = await processor.RunSweepAsync(stoppingToken);
 
-                if (result.ReleasedConfirmations > 0 || result.ExpiredRequests > 0 || result.AutoConfirmedDeliveries > 0)
+                if (result.ReleasedConfirmations > 0 ||
+                    result.ExpiredRequests > 0 ||
+                    result.AutoConfirmedDeliveries > 0 ||
+                    result.AutoCompletedPaidTasks > 0)
                 {
                     _logger.LogInformation(
-                        "Task lifecycle sweep completed: released={Released}, expired={Expired}, autoConfirmed={AutoConfirmed}.",
+                        "Task lifecycle sweep completed: released={Released}, expired={Expired}, autoConfirmed={AutoConfirmed}, autoCompleted={AutoCompleted}.",
                         result.ReleasedConfirmations,
                         result.ExpiredRequests,
-                        result.AutoConfirmedDeliveries);
+                        result.AutoConfirmedDeliveries,
+                        result.AutoCompletedPaidTasks);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

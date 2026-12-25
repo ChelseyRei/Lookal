@@ -96,7 +96,24 @@ public sealed class RatingService : IRatingService
             _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow));
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ServiceResult<RatingDto>.Fail(
+                "CONCURRENCY",
+                string.Empty,
+                "Rating submission conflicted with another update. Please try again.");
+        }
+        catch (DbUpdateException)
+        {
+            return ServiceResult<RatingDto>.Fail(
+                "DUPLICATE_RATING",
+                string.Empty,
+                "You have already rated this task.");
+        }
 
         return ServiceResult<RatingDto>.Ok(new RatingDto(
             rating.Id,
@@ -113,6 +130,12 @@ public sealed class RatingService : IRatingService
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        var fullName = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.FullName)
+            .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+
         var receivedStars = await _db.Set<Rating>()
             .AsNoTracking()
             .Where(r => r.RateeId == userId)
@@ -134,6 +157,17 @@ public sealed class RatingService : IRatingService
                 r => r.HelperId == userId && (r.Status == RequestStatus.Paid || r.Status == RequestStatus.Completed),
                 cancellationToken);
 
+        var totalTasksCancelledAsHelper = await _db.Set<ErrandRequest>()
+            .AsNoTracking()
+            .CountAsync(
+                r => r.HelperId == userId && r.Status == RequestStatus.Cancelled,
+                cancellationToken);
+
+        var totalTerminalHelperTasks = totalTasksCompleted + totalTasksCancelledAsHelper;
+        var completionRate = totalTerminalHelperTasks > 0
+            ? Math.Round((double)totalTasksCompleted / totalTerminalHelperTasks * 100.0, 1)
+            : 0.0;
+
         var (tier, label) = CalculateTier(totalTasksCompleted, averageRating);
 
         return new UserReputationDto(
@@ -143,7 +177,73 @@ public sealed class RatingService : IRatingService
             TotalRequestsFiled: totalRequestsFiled,
             TotalTasksCompleted: totalTasksCompleted,
             Tier: tier,
-            TrustLabel: label);
+            TrustLabel: label,
+            FullName: fullName,
+            CompletionRate: completionRate);
+    }
+
+    // access-checked reputation lookup pra sa profile/reputation page (404 pag wla ung user, blocked, o out-of-community)
+    public async Task<ServiceResult<UserReputationDto>> GetVisibleUserReputationAsync(
+        Guid targetUserId,
+        Guid viewerUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default)
+    {
+        var targetUser = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == targetUserId)
+            .Select(u => new { u.Id, u.CommunityId })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (targetUser is null)
+            return ServiceResult<UserReputationDto>.Fail("NOT_FOUND", string.Empty, "User profile was not found.");
+
+        if (!isAdmin && targetUserId != viewerUserId)
+        {
+            var viewer = await _db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == viewerUserId)
+                .Select(u => new { u.Id, u.CommunityId, u.Status })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (viewer is null || viewer.Status == AccountStatus.Suspended)
+                return ServiceResult<UserReputationDto>.Fail("FORBIDDEN", string.Empty, "Access denied.");
+
+            var isBlocked = await _db.Set<UserBlock>()
+                .AsNoTracking()
+                .AnyAsync(b =>
+                    (b.BlockerId == viewerUserId && b.BlockedId == targetUserId) ||
+                    (b.BlockerId == targetUserId && b.BlockedId == viewerUserId),
+                    cancellationToken);
+
+            if (isBlocked)
+                return ServiceResult<UserReputationDto>.Fail("NOT_FOUND", string.Empty, "User profile was not found.");
+
+            var sameCommunity = viewer.CommunityId.HasValue
+                && targetUser.CommunityId.HasValue
+                && viewer.CommunityId.Value == targetUser.CommunityId.Value;
+
+            if (!sameCommunity)
+            {
+                var sharedTask = await _db.Set<ErrandRequest>()
+                    .AsNoTracking()
+                    .AnyAsync(r =>
+                        (r.RequesterId == viewerUserId && r.HelperId == targetUserId) ||
+                        (r.RequesterId == targetUserId && r.HelperId == viewerUserId),
+                        cancellationToken);
+
+                if (!sharedTask)
+                {
+                    return ServiceResult<UserReputationDto>.Fail(
+                        "FORBIDDEN",
+                        string.Empty,
+                        "You can only view reputation profiles within your community or shared tasks.");
+                }
+            }
+        }
+
+        var reputation = await GetUserReputationAsync(targetUserId, cancellationToken);
+        return ServiceResult<UserReputationDto>.Ok(reputation);
     }
 
     // pure helper pra sa reputation tier calculation - madali ding i-unit test ung exact thresholds

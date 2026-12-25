@@ -2,7 +2,7 @@ using Lookal.Web.Models;
 
 namespace Lookal.Web.Services;
 
-// abstraction - interface pra sa admin verification review at report moderation
+// abstraction - interface pra sa admin verification review, report moderation, at direct request removal
 public interface IAdminService
 {
     Task<IReadOnlyList<VerificationSubmissionDto>> GetPendingVerificationsAsync(
@@ -31,5 +31,11 @@ public interface IAdminService
         Guid adminUserId,
         ReportStatus action,
         string? adminNote = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<ErrandRequest>> RemoveRequestAsync(
+        Guid requestId,
+        Guid adminUserId,
+        string? reason = null,
         CancellationToken cancellationToken = default);
 }

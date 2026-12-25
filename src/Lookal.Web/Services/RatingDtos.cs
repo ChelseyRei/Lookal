@@ -25,7 +25,7 @@ public sealed record RatingDto(
     string? Comment,
     DateTime CreatedAtUtc);
 
-// reputation summary ng user pra sa profile at community feed filtering
+// reputation summary ng user pra sa profile at community feed filtering (kasama fullname at completion rate)
 public sealed record UserReputationDto(
     Guid UserId,
     double AverageRating,
@@ -33,4 +33,6 @@ public sealed record UserReputationDto(
     int TotalRequestsFiled,
     int TotalTasksCompleted,
     ReputationTier Tier,
-    string TrustLabel);
+    string TrustLabel,
+    string FullName = "",
+    double CompletionRate = 0.0);
