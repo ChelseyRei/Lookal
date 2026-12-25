@@ -1,0 +1,90 @@
+@model Lookal.Web.ViewModels.TransactionHistoryVm
+@{
+    ViewData["Title"] = Model.IsAdminView ? "All transactions (Admin)" : "Payment history";
+
+    string FormatPht(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).AddHours(8).ToString("MMM d, yyyy · h:mm tt") + " PHT";
+}
+
+<div class="mx-auto" style="max-width: 1080px;">
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">@(Model.IsAdminView ? "All payment history" : "Payment history")</h1>
+            <p class="page-sub">
+                @(Model.IsAdminView
+                    ? "Read-only audit log of all cash-on-completion errand transactions."
+                    : "Your recorded cash-on-completion errand payments.")
+            </p>
+        </div>
+        @if (Model.IsAdminView)
+        {
+            <a class="button-outline flex-shrink-0" asp-controller="Admin" asp-action="Verifications">Back to admin</a>
+        }
+        else
+        {
+            <a class="button-outline flex-shrink-0" asp-controller="Account" asp-action="Profile">Back to profile</a>
+        }
+    </div>
+
+    @if (Model.Transactions.Count == 0)
+    {
+        <section class="card mt-4">
+            <div class="d-flex align-items-start gap-3">
+                <span class="profile-icon">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="5" width="20" height="14" rx="2" />
+                        <line x1="2" y1="10" x2="22" y2="10" />
+                    </svg>
+                </span>
+                <div>
+                    <h2 class="card-title mt-0">No transactions yet</h2>
+                    <p class="card-meta">Completed cash-on-completion errands will appear here once payment confirmation starts.</p>
+                </div>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="cards mt-4">
+            @foreach (var tx in Model.Transactions)
+            {
+                <article class="card d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="card-top">
+                            <span class="tag">@tx.Method</span>
+                            <span class="status" style="@(tx.IsFullyConfirmed ? "background: #E6F4EA; color: var(--success);" : "")">
+                                @(tx.IsFullyConfirmed ? "Paid" : "Awaiting confirmation")
+                            </span>
+                        </div>
+
+                        <h2 class="card-title">@tx.RequestTitle</h2>
+                        <p class="card-meta">
+                            @if (tx.PaidAtUtc.HasValue)
+                            {
+                                <span>Paid @FormatPht(tx.PaidAtUtc.Value)</span>
+                            }
+                            else
+                            {
+                                <span>Created @FormatPht(tx.CreatedAtUtc)</span>
+                            }
+                        </p>
+
+                        <div class="d-flex flex-wrap gap-3 mt-3">
+                            <span class="hint m-0">
+                                Requester: <strong>@(tx.RequesterConfirmed ? "Confirmed" : "Pending")</strong>
+                            </span>
+                            <span class="hint m-0">
+                                Helper: <strong>@(tx.HelperConfirmed ? "Confirmed" : "Pending")</strong>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="card-foot">
+                        <span class="fee">&#8369;@tx.Amount.ToString("N2")</span>
+                        <a class="button-outline" asp-controller="Requests" asp-action="Details" asp-route-id="@tx.RequestId">View request</a>
+                    </div>
+                </article>
+            }
+        </section>
+    }
+</div>
