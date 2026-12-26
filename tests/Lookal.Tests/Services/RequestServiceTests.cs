@@ -319,9 +319,9 @@ public class RequestServiceTests
     }
 
     [Test]
-    public async Task HelperTasks_2C_KeepsUnratedPaidVisibleWithoutCountingToward3TaskCap_AndPopulatesHistoryTab()
+    public async Task HelperTasks_KeepsUnratedPaidVisibleWithoutCountingToward3TaskCap_AndPopulatesHistoryTab()
     {
-        // arrange - 2c: unrated paid task dapat kita pa din sa MyTasks pra makapag-rate, pero di kasama sa e-302 3-task cap!
+        // arrange - unrated paid task stays visible in MyTasks para makapag-rate, without counting toward e-302 3-task cap
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana", comm.Id);
@@ -515,7 +515,7 @@ public class RequestServiceTests
         await service.AcceptRequestAsync(cancelReq.Id, helper.Id);
         await service.CancelRequestAsync(cancelReq.Id, requester.Id);
 
-        // Auto-confirm after 24h + Expire overdue + Option B 7-day Paid auto-complete
+        // auto-confirm after 24h, expire overdue, and auto-complete paid past 7-day window
         var now = clock.GetUtcNow().UtcDateTime;
         autoConfirmReq.AcceptByHelper(helper.Id, now);
         autoConfirmReq.ConfirmHelper(requester.Id, now);

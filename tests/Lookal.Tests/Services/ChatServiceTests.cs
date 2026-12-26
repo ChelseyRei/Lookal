@@ -132,7 +132,7 @@ public class ChatServiceTests
     [Test]
     public async Task SendMessageAsync_WhenTaskStaysPaidWithoutMutualRatings_ClosesChat24HoursAfterPaidAtUtc()
     {
-        // arrange - option b: paid na ung task pero di nag-rate ung isang party, dapat magsara pa din ung chat 24 hrs after paidatutc
+        // arrange - paid na ung task pero di nag-rate ung isang party, dapat magsara pa din ung chat 24 hrs after paidatutc
         await using var db = TestAppDbContext.CreateInMemory();
         var (requester, helper, _, _, request) = await SeedRequestAsync(db, confirmHelper: true);
         request.StartTask(helper.Id);

@@ -145,19 +145,17 @@ public class ControllerSecurityAndContractTests
         var clock = new FixedTimeProvider(BaseUtc.AddMinutes(20));
         var reqService = new RequestService(db, new RequestValidator(Array.Empty<ITaskValidationRule>(), clock), clock);
 
-        // act 1: pending user feed exposes CurrentVerificationStatus = Pending
+        // act
         var userController = new RequestsController(reqService);
         AttachAuthenticatedUser(userController, pendingUser.Id, isAdmin: false);
         var userFeedResult = (ViewResult)await userController.Index(null, "fee", CancellationToken.None);
         var userFeedVm = (RequestFeedVm)userFeedResult.Model!;
 
-        // act 2: admin sees all open requests across communities
         var adminController = new RequestsController(reqService);
         AttachAuthenticatedUser(adminController, admin.Id, isAdmin: true);
         var adminFeedResult = (ViewResult)await adminController.Index(null, "fee", CancellationToken.None);
         var adminFeedVm = (RequestFeedVm)adminFeedResult.Model!;
 
-        // act 3: helper MyTasks history tab
         var helperController = new RequestsController(reqService);
         AttachAuthenticatedUser(helperController, helper.Id, isAdmin: false);
         var historyResult = (ViewResult)await helperController.MyTasks("history", CancellationToken.None);

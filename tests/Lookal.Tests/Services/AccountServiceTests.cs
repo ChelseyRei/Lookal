@@ -184,22 +184,24 @@ public class AccountServiceTests
             Password = "Password1"
         });
 
-        Assert.That(accounts.IsPendingOtpExpired(start.Pending!), Is.False);
+        // act
+        var expiredBeforeWindow = accounts.IsPendingOtpExpired(start.Pending!);
 
-        // advance past 10-minute OTP window
         clock.Advance(AccountService.OtpValidityWindow.Add(TimeSpan.FromSeconds(1)));
-        Assert.That(accounts.IsPendingOtpExpired(start.Pending!), Is.True);
+        var expiredAfterWindow = accounts.IsPendingOtpExpired(start.Pending!);
 
-        // refresh resets expiry and sends a new code
         var refreshed = await accounts.RefreshOtpWindowAsync(start.Pending! with { FailedAttempts = 3 });
-        Assert.That(accounts.IsPendingOtpExpired(refreshed), Is.False);
-        Assert.That(refreshed.FailedAttempts, Is.EqualTo(0));
-        Assert.That(otp.SendCount, Is.EqualTo(2));
+        var expiredAfterRefresh = accounts.IsPendingOtpExpired(refreshed);
 
-        // persist account
         var (createdUser, createResult) = await accounts.CreateAccountAsync(refreshed);
         var (_, duplicateResult) = await accounts.CreateAccountAsync(refreshed);
 
+        // assert
+        Assert.That(expiredBeforeWindow, Is.False);
+        Assert.That(expiredAfterWindow, Is.True);
+        Assert.That(expiredAfterRefresh, Is.False);
+        Assert.That(refreshed.FailedAttempts, Is.EqualTo(0));
+        Assert.That(otp.SendCount, Is.EqualTo(2));
         Assert.That(createResult.Succeeded, Is.True);
         Assert.That(createdUser.PhoneNumberConfirmed, Is.True);
         Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
@@ -235,7 +237,7 @@ public class AccountServiceTests
         // arrange
         await using var provider = CreateProvider().Provider;
         using var scope = provider.CreateScope();
-        var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var user = new ApplicationUser
@@ -266,7 +268,7 @@ public class AccountServiceTests
         // arrange
         await using var provider = CreateProvider().Provider;
         using var scope = provider.CreateScope();
-        var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
 
         // act
         var summary = await accounts.GetProfileSummaryAsync(Guid.NewGuid());

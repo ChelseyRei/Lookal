@@ -21,20 +21,39 @@ public class PostgresConcurrencyIntegrationTests
     [Test]
     public async Task NpgsqlRelationalModel_ConfiguresXminConcurrencyTimestamptzUniqueIndexesAndCheckConstraints()
     {
+        // arrange
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql("Host=localhost;Database=lookal_relational_metadata_check;Username=postgres;Password=unused")
             .Options;
 
         await using var db = new AppDbContext(options);
+
+        // act
         var model = db.GetService<IDesignTimeModel>().Model;
 
-        // 1. xmin optimistic concurrency tokens on Requests and Transactions
         var requestEntity = model.FindEntityType(typeof(ErrandRequest))!;
         var txEntity = model.FindEntityType(typeof(Transaction))!;
-
         var requestXmin = requestEntity.FindProperty("xmin");
         var txXmin = txEntity.FindProperty("xmin");
 
+        var dateTimeProps = model.GetEntityTypes()
+            .SelectMany(e => e.GetProperties())
+            .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?))
+            .ToList();
+
+        var reportEntity = model.FindEntityType(typeof(Report))!;
+        var openReportUniqueIdx = reportEntity.GetIndexes()
+            .FirstOrDefault(i => i.IsUnique && i.GetFilter() == "\"Status\" = 0");
+
+        var ratingEntity = model.FindEntityType(typeof(Rating))!;
+
+        var checkConstraintNames = model.GetEntityTypes()
+            .SelectMany(e => e.GetCheckConstraints())
+            .Select(c => c.Name)
+            .Distinct()
+            .ToList();
+
+        // assert
         Assert.That(requestXmin, Is.Not.Null);
         Assert.That(requestXmin!.IsConcurrencyToken, Is.True);
         Assert.That(requestXmin.ValueGenerated, Is.EqualTo(ValueGenerated.OnAddOrUpdate));
@@ -43,12 +62,6 @@ public class PostgresConcurrencyIntegrationTests
         Assert.That(txXmin!.IsConcurrencyToken, Is.True);
         Assert.That(txXmin.ValueGenerated, Is.EqualTo(ValueGenerated.OnAddOrUpdate));
 
-        // 2. Global UTC timestamp with time zone convention on all DateTime columns
-        var dateTimeProps = model.GetEntityTypes()
-            .SelectMany(e => e.GetProperties())
-            .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?))
-            .ToList();
-
         Assert.That(dateTimeProps, Is.Not.Empty);
         foreach (var prop in dateTimeProps)
         {
@@ -56,21 +69,8 @@ public class PostgresConcurrencyIntegrationTests
                 $"Expected timestamptz on {prop.DeclaringType.DisplayName()}.{prop.Name}");
         }
 
-        // 3. Partial unique index on open Reports + Comment max length 300 on Ratings
-        var reportEntity = model.FindEntityType(typeof(Report))!;
-        var openReportUniqueIdx = reportEntity.GetIndexes()
-            .FirstOrDefault(i => i.IsUnique && i.GetFilter() == "\"Status\" = 0");
         Assert.That(openReportUniqueIdx, Is.Not.Null);
-
-        var ratingEntity = model.FindEntityType(typeof(Rating))!;
         Assert.That(ratingEntity.FindProperty(nameof(Rating.Comment))!.GetMaxLength(), Is.EqualTo(300));
-
-        // 4. All 8 PostgreSQL CHECK constraints configured across domain tables
-        var checkConstraintNames = model.GetEntityTypes()
-            .SelectMany(e => e.GetCheckConstraints())
-            .Select(c => c.Name)
-            .Distinct()
-            .ToList();
 
         Assert.That(checkConstraintNames, Is.SupersetOf(new[]
         {
@@ -84,7 +84,7 @@ public class PostgresConcurrencyIntegrationTests
             "CK_Blocks_NoSelfBlock"
         }));
 
-        // Optional live PostgreSQL concurrency race if LOOKAL_TEST_POSTGRES_CONN is provided
+        // optional live postgres xmin race check when LOOKAL_TEST_POSTGRES_CONN is set
         var connString = Environment.GetEnvironmentVariable("LOOKAL_TEST_POSTGRES_CONN");
         if (!string.IsNullOrWhiteSpace(connString))
             await VerifyLivePostgresXminRaceAsync(connString);

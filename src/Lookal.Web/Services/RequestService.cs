@@ -215,7 +215,7 @@ public sealed class RequestService : IRequestService
         return await QueryFeedSummariesAsync(ApplyFeedSort(query, sortBy), cancellationToken);
     }
 
-    // admin view-all feed - lahat ng open at unexpired requests sa lahat ng active communities (access control matrix)
+    // admin feed showing all open unexpired requests across active communities
     public async Task<IReadOnlyList<RequestSummaryDto>> GetAllOpenRequestsForAdminAsync(
         RequestCategory? category = null,
         string? sortBy = null,
@@ -379,7 +379,7 @@ public sealed class RequestService : IRequestService
             .ToListAsync(cancellationToken);
     }
 
-    // 2c: active helper tasks + unrated paid/completed tasks within 7-day rating window (nang di ginagalaw ung e-302 3-task cap)
+    // includes unrated paid/completed tasks within 7-day rating window without affecting e-302 3-task cap
     public async Task<IReadOnlyList<RequestSummaryDto>> GetHelperActiveTasksAsync(
         Guid helperId,
         CancellationToken cancellationToken = default)
@@ -450,7 +450,6 @@ public sealed class RequestService : IRequestService
             .ToList();
     }
 
-    // 2c: full helper task history tab (paid, completed, at cancelled tasks ng helper)
     public async Task<IReadOnlyList<RequestSummaryDto>> GetHelperTaskHistoryAsync(
         Guid helperId,
         CancellationToken cancellationToken = default)
@@ -813,7 +812,7 @@ public sealed class RequestService : IRequestService
             cancellationToken);
     }
 
-    // background helper (option b) - auto-complete ng paid tasks pag lumagpas na ung 7-day rating window pra wla mastuck sa paid
+    // auto-complete paid tasks past the 7-day rating window para di ma-stuck sa paid
     public async Task<int> AutoCompletePaidRequestsAsync(CancellationToken cancellationToken = default)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;

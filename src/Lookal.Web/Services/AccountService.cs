@@ -54,7 +54,6 @@ public sealed class AccountService : IAccountService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    // Validates required fields, age (18+), password rules, mobile format and uniqueness, hashes the password, and sends an OTP.
     public async Task<RegistrationStart> StartRegistrationAsync(RegisterViewModel model)
     {
         ArgumentNullException.ThrowIfNull(model);

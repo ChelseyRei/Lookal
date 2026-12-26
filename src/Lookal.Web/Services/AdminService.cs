@@ -251,7 +251,7 @@ public sealed class AdminService : IAdminService
             report.ResolutionNote));
     }
 
-    // direct admin removal ng kahit anong active/open request (access control matrix: remove any request)
+    // direct admin removal ng kahit anong active/open request
     public async Task<ServiceResult<ErrandRequest>> RemoveRequestAsync(
         Guid requestId,
         Guid adminUserId,

@@ -14,4 +14,8 @@ public interface IAccountService
     Task<PendingRegistration> RefreshOtpWindowAsync(PendingRegistration pending);
 
     bool IsPendingOtpExpired(PendingRegistration pending);
+
+    Task<UserProfileDto?> GetProfileSummaryAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

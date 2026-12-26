@@ -186,16 +186,7 @@ public sealed class CommunityService : ICommunityService
             return ServiceResult<CommunitySummaryDto>.Fail("E-501", string.Empty, TaskErrorMessages.E501);
 
         // admins manage communities, di sila sumasali
-        var adminRoleNormalized = DbInitializer.AdminRoleName.ToUpperInvariant();
-        var isAdmin = await (
-            from ur in _db.UserRoles.AsNoTracking()
-            join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
-            where ur.UserId == userId &&
-                  (r.NormalizedName == adminRoleNormalized || r.Name == DbInitializer.AdminRoleName)
-            select ur.UserId
-        ).AnyAsync(cancellationToken);
-
-        if (isAdmin)
+        if (await AdminRoleChecker.IsAdminAsync(_db, userId, cancellationToken))
             return ServiceResult<CommunitySummaryDto>.Fail("FORBIDDEN", string.Empty, "Admins manage communities instead of joining one.");
 
         var community = communityId == Guid.Empty
