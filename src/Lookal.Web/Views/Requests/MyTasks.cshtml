@@ -1,0 +1,24 @@
+@model Lookal.Web.ViewModels.RequestListVm
+@{
+    ViewData["Title"] = Model.Heading;
+    var isHistory = Model.ActiveTab == "history";
+    ViewData["EmptyMessage"] = isHistory
+        ? "You have no past tasks yet."
+        : "You have no active tasks. Tasks you accept stay here until they are paid and rated.";
+}
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@Model.Heading</h1>
+        <p class="page-sub">Tasks you have accepted as a helper.</p>
+    </div>
+</div>
+
+<div class="chips-row">
+    <div class="chips" role="tablist" aria-label="Task tabs">
+        <a class="chip @(isHistory ? "" : "active")" asp-controller="Requests" asp-action="MyTasks" asp-route-tab="active">Active</a>
+        <a class="chip @(isHistory ? "active" : "")" asp-controller="Requests" asp-action="MyTasks" asp-route-tab="history">History</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Views/Requests/RequestCards.cshtml", Model.Requests)

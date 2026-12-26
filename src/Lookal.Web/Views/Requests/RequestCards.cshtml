@@ -1,0 +1,60 @@
+@model IReadOnlyList<Lookal.Web.Services.RequestSummaryDto>
+@{
+    string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "?";
+
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 1
+            ? parts[0][0].ToString().ToUpperInvariant()
+            : $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}";
+    }
+
+    string FormatStatus(Lookal.Web.Models.RequestStatus status) => status switch
+    {
+        Lookal.Web.Models.RequestStatus.PendingConfirmation => "Pending confirmation",
+        Lookal.Web.Models.RequestStatus.InProgress => "In progress",
+        Lookal.Web.Models.RequestStatus.AwaitingPayment => "Awaiting payment",
+        _ => status.ToString()
+    };
+}
+
+@if (Model.Count == 0)
+{
+    <section class="card mt-3">
+        <p class="card-meta mt-0">@(ViewData["EmptyMessage"] as string ?? "No requests to show yet.")</p>
+    </section>
+}
+else
+{
+    <section class="cards">
+        @foreach (var item in Model)
+        {
+            <article class="card">
+                <div class="card-top">
+                    <span class="tag">@item.Category</span>
+                    <span class="status">@FormatStatus(item.Status)</span>
+                </div>
+                <h2 class="card-title">@item.Title</h2>
+                <p class="card-meta">
+                    Due @TimeFormatHelper.FormatManilaDateTime(item.DeadlineUtc)
+                    @if (item.ItemBudget.HasValue)
+                    {
+                        <span> · Est. item budget &#8369;@item.ItemBudget.Value.ToString("N2")</span>
+                    }
+                </p>
+                <div class="card-foot">
+                    <div class="poster">
+                        <span class="poster-initials">@GetInitials(item.RequesterName)</span>
+                        <a asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@item.RequesterId">@item.RequesterName</a>
+                    </div>
+                    <div class="card-action">
+                        <span class="fee">&#8369;@item.Fee.ToString("N2")</span>
+                        <a class="button-outline" asp-controller="Requests" asp-action="Details" asp-route-id="@item.Id">View details</a>
+                    </div>
+                </div>
+            </article>
+        }
+    </section>
+}

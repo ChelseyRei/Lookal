@@ -895,3 +895,27 @@ select {
     display: none;
   }
 }
+
+.onboarding-list .cards { grid-template-columns: 1fr; }
+
+.input-wrap { position: relative; }
+.input-wrap .input { padding-right: 52px; }
+.icon-button {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.icon-button:hover { color: var(--navy); }
+.icon-button:focus-visible { outline: 2px solid var(--vermilion); outline-offset: 2px; }
+.icon-button .icon { width: 20px; height: 20px; }

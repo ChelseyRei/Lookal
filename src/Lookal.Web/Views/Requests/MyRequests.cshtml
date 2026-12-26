@@ -1,0 +1,15 @@
+@model Lookal.Web.ViewModels.RequestListVm
+@{
+    ViewData["Title"] = Model.Heading;
+    ViewData["EmptyMessage"] = "You have not posted any requests yet.";
+}
+
+<div class="page-head">
+    <div>
+        <h1 class="page-title">@Model.Heading</h1>
+        <p class="page-sub">Requests you have posted.</p>
+    </div>
+    <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Create">Post a request</a>
+</div>
+
+@await Html.PartialAsync("~/Views/Requests/RequestCards.cshtml", Model.Requests)
