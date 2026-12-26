@@ -20,7 +20,8 @@ public sealed record ReportDto(
     ReportStatus Status,
     Guid? HandledById,
     DateTime CreatedAtUtc,
-    DateTime? ResolvedAtUtc);
+    DateTime? ResolvedAtUtc,
+    string? ResolutionNote = null);
 
 // read-only dto ng naka-block na account pra sa blocked users list
 public sealed record BlockedUserDto(

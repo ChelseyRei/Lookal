@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
@@ -12,18 +14,24 @@ public class AccountController : Controller
 {
     private const string PendingKey = "PendingRegistration";
 
-    private readonly AccountService _accounts;
+    private readonly IAccountService _accounts;
     private readonly IOtpService _otp;
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly ICommunityService _communities;
+    private readonly IRatingService _ratings;
 
     public AccountController(
-        AccountService accounts,
+        IAccountService accounts,
         IOtpService otp,
-        SignInManager<ApplicationUser> signInManager)
+        SignInManager<ApplicationUser> signInManager,
+        ICommunityService communities,
+        IRatingService ratings)
     {
         _accounts = accounts;
         _otp = otp;
         _signInManager = signInManager;
+        _communities = communities;
+        _ratings = ratings;
     }
 
     [HttpGet]
@@ -68,9 +76,25 @@ public class AccountController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
-        // E-104: wrong or expired code. The pending details stay, so the user can try again.
+        // E-104: expired OTP window. Keep pending details so the user can tap Resend code.
+        if (_accounts.IsPendingOtpExpired(pending))
+        {
+            ModelState.AddModelError(nameof(VerifyOtpViewModel.Code), ErrorMessages.E104);
+            return View(model);
+        }
+
+        // E-104: wrong code, capped at MaxOtpVerifyAttempts to prevent brute-forcing.
         if (!await _otp.VerifyCodeAsync(pending.PhoneNumber, model.Code))
         {
+            var updated = pending with { FailedAttempts = pending.FailedAttempts + 1 };
+            if (updated.FailedAttempts >= AccountService.MaxOtpVerifyAttempts)
+            {
+                TempData.Remove(PendingKey);
+                TempData["Error"] = ErrorMessages.E104;
+                return RedirectToAction(nameof(Register));
+            }
+
+            TempData[PendingKey] = JsonSerializer.Serialize(updated);
             ModelState.AddModelError(nameof(VerifyOtpViewModel.Code), ErrorMessages.E104);
             return View(model);
         }
@@ -79,7 +103,7 @@ public class AccountController : Controller
         if (!result.Succeeded)
         {
             // Another request can take the same number between the check and this save.
-            var isDuplicate = result.Errors.Any(e => e.Code == "DuplicateUserName");
+            var isDuplicate = result.Errors.Any(e => e.Code is "DuplicateUserName" or "DuplicatePhoneNumber");
             ModelState.AddModelError(string.Empty,
                 isDuplicate ? ErrorMessages.E103 : "We couldn't create your account. Try again.");
             return View(model);
@@ -98,7 +122,8 @@ public class AccountController : Controller
         if (pending is null)
             return RedirectToAction(nameof(Register));
 
-        await _otp.SendCodeAsync(pending.PhoneNumber);
+        var refreshed = await _accounts.RefreshOtpWindowAsync(pending);
+        TempData[PendingKey] = JsonSerializer.Serialize(refreshed);
         TempData["Status"] = "We sent you a new code.";
         return RedirectToAction(nameof(VerifyOtp));
     }
@@ -157,18 +182,77 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult Suspended() => View();
+
+    // redirect non-admins away from default identity /Account/AccessDenied 404
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult AccessDenied()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            TempData["Error"] = "You do not have permission to access that page.";
+            return RedirectToAction("Index", "Requests");
+        }
+
+        return RedirectToAction(nameof(Login));
+    }
+
     [Authorize]
-    public IActionResult JoinCommunity() => View();
+    [HttpGet]
+    public async Task<IActionResult> JoinCommunity(CancellationToken cancellationToken)
+    {
+        var activeCommunities = await _communities.GetActiveCommunitiesAsync(cancellationToken);
+
+        CommunitySummaryDto? current = null;
+        if (!User.IsInRole(DbInitializer.AdminRoleName) && TryGetCurrentUserId(out var userId))
+        {
+            current = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
+        }
+
+        return View(new CommunityListVm
+        {
+            Communities = activeCommunities,
+            CurrentCommunityId = current?.Id,
+            CurrentCommunityName = current?.Name,
+            FromOnboarding = true
+        });
+    }
     
     [Authorize]
     public IActionResult VerifyId() => View();
 
     [Authorize]
-    public IActionResult Profile()
+    [HttpGet]
+    public async Task<IActionResult> Profile(CancellationToken cancellationToken)
     {
         ViewData["NavActive"] = "profile";
-        return View();
+
+        // fallback to login if user record is missing na
+        if (!TryGetCurrentUserId(out var userId))
+            return RedirectToAction(nameof(Login));
+
+        var profile = await _accounts.GetProfileSummaryAsync(userId, cancellationToken);
+        if (profile is null)
+            return RedirectToAction(nameof(Login));
+
+        var currentCommunity = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
+        var reputation = await _ratings.GetUserReputationAsync(userId, cancellationToken);
+
+        return View(new ProfileVm
+        {
+            FullName = profile.FullName,
+            PhoneNumber = profile.PhoneNumber,
+            VerificationStatus = profile.VerificationStatus,
+            CommunityName = currentCommunity?.Name,
+            Reputation = reputation
+        });
     }
+
+    private bool TryGetCurrentUserId(out Guid userId) =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
     // Reads the pending registration without removing it, so it survives the next request.
     private PendingRegistration? PeekPending()

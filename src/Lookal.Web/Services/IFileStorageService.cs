@@ -13,4 +13,8 @@ public interface IFileStorageService
     Task<byte[]?> ReadPrivateFileAsync(
         string relativePath,
         CancellationToken cancellationToken = default);
+
+    Task DeletePrivateFileAsync(
+        string relativePath,
+        CancellationToken cancellationToken = default);
 }

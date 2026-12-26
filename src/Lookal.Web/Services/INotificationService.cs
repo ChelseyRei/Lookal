@@ -9,6 +9,7 @@ public interface INotificationService
         Guid userId,
         NotificationType type,
         string body,
+        Guid? requestId = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<NotificationDto>> GetUserNotificationsAsync(

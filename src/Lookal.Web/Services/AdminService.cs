@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Lookal.Web.Services;
 
-// implementation ng iadminservice - hinahandle ung id verification approval/rejection at polymorphic report moderation
+// implementation ng iadminservice - hinahandle ung id verification approval/rejection, polymorphic report moderation, at direct request removal
 public sealed class AdminService : IAdminService
 {
     private readonly AppDbContext _db;
@@ -69,12 +69,20 @@ public sealed class AdminService : IAdminService
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    // approve id verification - iuupdate pareho ung submission at user.verificationstatus + magsesend ng notification
+    // approve id verification - may service-level admin check, iuupdate pareho ung submission at user.verificationstatus + notification
     public async Task<ServiceResult<VerificationSubmissionDto>> ApproveVerificationAsync(
         Guid submissionId,
         Guid adminUserId,
         CancellationToken cancellationToken = default)
     {
+        if (!await AdminRoleChecker.IsAdminAsync(_db, adminUserId, cancellationToken))
+        {
+            return ServiceResult<VerificationSubmissionDto>.Fail(
+                "FORBIDDEN",
+                string.Empty,
+                "Administrator privileges are required.");
+        }
+
         var submission = await _db.Set<VerificationSubmission>()
             .Include(v => v.User)
             .FirstOrDefaultAsync(v => v.Id == submissionId, cancellationToken);
@@ -86,7 +94,6 @@ public sealed class AdminService : IAdminService
 
         try
         {
-            // encapsulation - dadaan sa approve() method ng verificationsubmission
             submission.Approve(adminUserId, utcNow);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
@@ -96,6 +103,14 @@ public sealed class AdminService : IAdminService
 
         if (submission.User is not null)
             submission.User.VerificationStatus = VerificationStatus.Verified;
+
+        // kung may lumang duplicate pending submissions ung user, isara na rin pra di aksidenteng ma-reject later
+        var otherPending = await _db.Set<VerificationSubmission>()
+            .Where(v => v.UserId == submission.UserId && v.Id != submission.Id && v.Status == VerificationStatus.Pending)
+            .ToListAsync(cancellationToken);
+
+        foreach (var duplicate in otherPending)
+            duplicate.Approve(adminUserId, utcNow);
 
         _db.Set<Notification>().Add(new Notification(
             submission.UserId,
@@ -108,13 +123,21 @@ public sealed class AdminService : IAdminService
         return ServiceResult<VerificationSubmissionDto>.Ok(ToSubmissionDto(submission));
     }
 
-    // reject id verification - iuupdate ung submission + user status to rejected + notification na may reason
+    // reject id verification - di dinodowngrade ung user kung verified na sya mula sa naunang approved submission
     public async Task<ServiceResult<VerificationSubmissionDto>> RejectVerificationAsync(
         Guid submissionId,
         Guid adminUserId,
         string reason,
         CancellationToken cancellationToken = default)
     {
+        if (!await AdminRoleChecker.IsAdminAsync(_db, adminUserId, cancellationToken))
+        {
+            return ServiceResult<VerificationSubmissionDto>.Fail(
+                "FORBIDDEN",
+                string.Empty,
+                "Administrator privileges are required.");
+        }
+
         var submission = await _db.Set<VerificationSubmission>()
             .Include(v => v.User)
             .FirstOrDefaultAsync(v => v.Id == submissionId, cancellationToken);
@@ -126,7 +149,6 @@ public sealed class AdminService : IAdminService
 
         try
         {
-            // encapsulation - dadaan sa reject() method ng verificationsubmission
             submission.Reject(adminUserId, reason, utcNow);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
@@ -134,14 +156,16 @@ public sealed class AdminService : IAdminService
             return ServiceResult<VerificationSubmissionDto>.Fail("INVALID_STATE", string.Empty, ex.Message);
         }
 
-        if (submission.User is not null)
+        if (submission.User is not null && submission.User.VerificationStatus != VerificationStatus.Verified)
+        {
             submission.User.VerificationStatus = VerificationStatus.Rejected;
 
-        _db.Set<Notification>().Add(new Notification(
-            submission.UserId,
-            NotificationType.VerificationUpdated,
-            $"Your ID verification was rejected: {submission.RejectionReason}",
-            utcNow));
+            _db.Set<Notification>().Add(new Notification(
+                submission.UserId,
+                NotificationType.VerificationUpdated,
+                $"Your ID verification was rejected: {submission.RejectionReason}",
+                utcNow));
+        }
 
         await _db.SaveChangesAsync(cancellationToken);
 
@@ -166,11 +190,12 @@ public sealed class AdminService : IAdminService
                 r.Status,
                 r.HandledById,
                 r.CreatedAtUtc,
-                r.ResolvedAtUtc))
+                r.ResolvedAtUtc,
+                r.ResolutionNote))
             .ToListAsync(cancellationToken);
     }
 
-    // moderation entry point - tinatawag polymorphically ung tamang imoderationactionhandler (dismiss/warn/suspend/remove)
+    // moderation entry point - may service-level admin check + polymorphic dispatch (dismiss/warn/suspend/remove)
     public async Task<ServiceResult<ReportDto>> ModerateReportAsync(
         Guid reportId,
         Guid adminUserId,
@@ -178,6 +203,14 @@ public sealed class AdminService : IAdminService
         string? adminNote = null,
         CancellationToken cancellationToken = default)
     {
+        if (!await AdminRoleChecker.IsAdminAsync(_db, adminUserId, cancellationToken))
+        {
+            return ServiceResult<ReportDto>.Fail(
+                "FORBIDDEN",
+                string.Empty,
+                "Administrator privileges are required.");
+        }
+
         if (!_handlers.TryGetValue(action, out var handler))
             return ServiceResult<ReportDto>.Fail("UNSUPPORTED_ACTION", nameof(action), $"Unsupported moderation action: {action}.");
 
@@ -214,7 +247,67 @@ public sealed class AdminService : IAdminService
             report.Status,
             report.HandledById,
             report.CreatedAtUtc,
-            report.ResolvedAtUtc));
+            report.ResolvedAtUtc,
+            report.ResolutionNote));
+    }
+
+    // direct admin removal ng kahit anong active/open request
+    public async Task<ServiceResult<ErrandRequest>> RemoveRequestAsync(
+        Guid requestId,
+        Guid adminUserId,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await AdminRoleChecker.IsAdminAsync(_db, adminUserId, cancellationToken))
+        {
+            return ServiceResult<ErrandRequest>.Fail(
+                "FORBIDDEN",
+                string.Empty,
+                "Administrator privileges are required.");
+        }
+
+        var request = await _db.Set<ErrandRequest>()
+            .FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
+
+        if (request is null)
+            return ServiceResult<ErrandRequest>.Fail("NOT_FOUND", string.Empty, "Request was not found.");
+
+        try
+        {
+            request.RemoveByAdmin();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ServiceResult<ErrandRequest>.Fail("INVALID_STATUS", string.Empty, ex.Message);
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var requesterBody = string.IsNullOrWhiteSpace(reason)
+            ? $"Your request \"{request.Title}\" was removed by an administrator."
+            : $"Your request \"{request.Title}\" was removed by an administrator: {reason.Trim()}";
+
+        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, requesterBody, utcNow, request.Id));
+
+        if (request.HelperId.HasValue)
+        {
+            _db.Set<Notification>().Add(new Notification(
+                request.HelperId.Value,
+                NotificationType.TaskCancelled,
+                $"Task \"{request.Title}\" was removed by an administrator.",
+                utcNow,
+                request.Id));
+        }
+
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ServiceResult<ErrandRequest>.Fail("CONCURRENCY", string.Empty, TaskErrorMessages.E303);
+        }
+
+        return ServiceResult<ErrandRequest>.Ok(request);
     }
 
     private static VerificationSubmissionDto ToSubmissionDto(VerificationSubmission v) =>

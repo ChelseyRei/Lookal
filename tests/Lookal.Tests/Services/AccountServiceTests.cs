@@ -30,20 +30,23 @@ public class AccountServiceTests
             Task.FromResult(code == "123456");
     }
 
-    private static (ServiceProvider Provider, FakeOtpService Otp) CreateProvider()
+    private static (ServiceProvider Provider, FakeOtpService Otp, FixedTimeProvider Clock) CreateProvider(DateTime? baseUtc = null)
     {
         var dbName = $"lookal_account_test_{Guid.NewGuid():N}";
         var otp = new FakeOtpService();
+        var clock = new FixedTimeProvider(baseUtc ?? new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc));
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<TimeProvider>(clock);
         services.AddDbContext<AppDbContext>(options => options.UseInMemoryDatabase(dbName));
         services.AddIdentityCore<ApplicationUser>()
             .AddEntityFrameworkStores<AppDbContext>();
         services.AddSingleton<IOtpService>(otp);
         services.AddScoped<AccountService>();
+        services.AddScoped<IAccountService>(sp => sp.GetRequiredService<AccountService>());
 
-        return (services.BuildServiceProvider(), otp);
+        return (services.BuildServiceProvider(), otp, clock);
     }
 
     [TestCase("09171234567", "+639171234567")]
@@ -111,10 +114,11 @@ public class AccountServiceTests
     }
 
     [Test]
-    public async Task StartRegistrationAsync_HandlesInvalidPhoneDuplicatePhoneAndValidPendingHash()
+    public async Task StartRegistrationAsync_HandlesInvalidPhoneDuplicatePhoneUnderageWeakPasswordAndValidPendingHash()
     {
         // arrange
-        await using var provider = CreateProvider().Provider;
+        var (provider, _, clock) = CreateProvider();
+        await using var _ = provider;
         using var scope = provider.CreateScope();
         var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
         var otp = (FakeOtpService)scope.ServiceProvider.GetRequiredService<IOtpService>();
@@ -130,16 +134,24 @@ public class AccountServiceTests
         });
         await db.SaveChangesAsync();
 
+        var todayManila = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, ManilaZone));
+
+        var underageModel = new RegisterViewModel { FullName = "Minor", DateOfBirth = todayManila.AddYears(-17), PhoneNumber = "09173334444", Password = "Password1" };
+        var weakPassModel = new RegisterViewModel { FullName = "Weak Pass", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "09173334444", Password = "abcdefgh" };
         var badPhoneModel = new RegisterViewModel { FullName = "Ana Reyes", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "12345", Password = "Password1" };
         var dupModel = new RegisterViewModel { FullName = "Duplicate User", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "0917 111 1111", Password = "Password1" };
         var validModel = new RegisterViewModel { FullName = "  New User  ", DateOfBirth = new DateOnly(1995, 1, 1), PhoneNumber = "0917-222-3333", Password = "Password1" };
 
         // act
+        var underageRes = await accounts.StartRegistrationAsync(underageModel);
+        var weakPassRes = await accounts.StartRegistrationAsync(weakPassModel);
         var badRes = await accounts.StartRegistrationAsync(badPhoneModel);
         var dupRes = await accounts.StartRegistrationAsync(dupModel);
         var validRes = await accounts.StartRegistrationAsync(validModel);
 
         // assert
+        Assert.That(underageRes.ErrorMessage, Is.EqualTo(ErrorMessages.E105));
+        Assert.That(weakPassRes.Pending, Is.Null);
         Assert.That(badRes.Pending, Is.Null);
         Assert.That(badRes.ErrorMessage, Is.EqualTo(ErrorMessages.E102));
         Assert.That(dupRes.Pending, Is.Null);
@@ -149,8 +161,51 @@ public class AccountServiceTests
         Assert.That(validRes.Pending!.FullName, Is.EqualTo("New User"));
         Assert.That(validRes.Pending.PhoneNumber, Is.EqualTo("+639172223333"));
         Assert.That(validRes.Pending.PasswordHash, Is.Not.EqualTo("Password1"));
+        Assert.That(validRes.Pending.ExpiresAtUtc, Is.Not.Null);
         Assert.That(otp.SendCount, Is.EqualTo(1));
         Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task CreateAccountAsync_AndOtpExpiryAndRefresh_WorkAsExpected()
+    {
+        // arrange
+        var (provider, otp, clock) = CreateProvider();
+        await using var _ = provider;
+        using var scope = provider.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var start = await accounts.StartRegistrationAsync(new RegisterViewModel
+        {
+            FullName = "Elena Torres",
+            DateOfBirth = new DateOnly(1996, 8, 15),
+            PhoneNumber = "0917-555-1234",
+            Password = "Password1"
+        });
+
+        // act
+        var expiredBeforeWindow = accounts.IsPendingOtpExpired(start.Pending!);
+
+        clock.Advance(AccountService.OtpValidityWindow.Add(TimeSpan.FromSeconds(1)));
+        var expiredAfterWindow = accounts.IsPendingOtpExpired(start.Pending!);
+
+        var refreshed = await accounts.RefreshOtpWindowAsync(start.Pending! with { FailedAttempts = 3 });
+        var expiredAfterRefresh = accounts.IsPendingOtpExpired(refreshed);
+
+        var (createdUser, createResult) = await accounts.CreateAccountAsync(refreshed);
+        var (_, duplicateResult) = await accounts.CreateAccountAsync(refreshed);
+
+        // assert
+        Assert.That(expiredBeforeWindow, Is.False);
+        Assert.That(expiredAfterWindow, Is.True);
+        Assert.That(expiredAfterRefresh, Is.False);
+        Assert.That(refreshed.FailedAttempts, Is.EqualTo(0));
+        Assert.That(otp.SendCount, Is.EqualTo(2));
+        Assert.That(createResult.Succeeded, Is.True);
+        Assert.That(createdUser.PhoneNumberConfirmed, Is.True);
+        Assert.That(await db.Users.CountAsync(), Is.EqualTo(1));
+        Assert.That(duplicateResult.Succeeded, Is.False);
     }
 
     [Test]
@@ -174,5 +229,51 @@ public class AccountServiceTests
         Assert.That(devValid, Is.True);
         Assert.That(devWrong, Is.False);
         Assert.That(prodValid, Is.False);
+    }
+
+    [Test]
+    public async Task GetProfileSummaryAsync_WhenUserExists_ReturnsExpectedProfileFields()
+    {
+        // arrange
+        await using var provider = CreateProvider().Provider;
+        using var scope = provider.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "+639175551234",
+            PhoneNumber = "+639175551234",
+            FullName = "Elena Torres",
+            DateOfBirth = new DateOnly(1996, 8, 15),
+            VerificationStatus = VerificationStatus.Verified
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        // act
+        var summary = await accounts.GetProfileSummaryAsync(user.Id);
+
+        // assert
+        Assert.That(summary, Is.Not.Null);
+        Assert.That(summary!.FullName, Is.EqualTo("Elena Torres"));
+        Assert.That(summary.PhoneNumber, Is.EqualTo("+639175551234"));
+        Assert.That(summary.VerificationStatus, Is.EqualTo(VerificationStatus.Verified));
+    }
+
+    [Test]
+    public async Task GetProfileSummaryAsync_WhenUserMissing_ReturnsNull()
+    {
+        // arrange
+        await using var provider = CreateProvider().Provider;
+        using var scope = provider.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<IAccountService>();
+
+        // act
+        var summary = await accounts.GetProfileSummaryAsync(Guid.NewGuid());
+
+        // assert
+        Assert.That(summary, Is.Null);
     }
 }

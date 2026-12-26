@@ -9,13 +9,14 @@ public static class DbInitializer
 {
     public const string AdminRoleName = "Admin";
 
-    private const string DefaultAdminPhone = "+639170000001";
+    private const string DefaultAdminPhone = "+639170000000";
     private const string DefaultAdminFullName = "Lookal Administrator";
 
     private static readonly (string Name, double CenterLat, double CenterLng, double RadiusKm, string InviteCode)[] SampleCommunities =
     [
         ("Riverside Community", 14.5995, 120.9842, 2.5, "RIVER-01"),
-        ("Kapitolyo Village", 14.5703, 121.0598, 2.0, "KAP-01")
+        ("Kapitolyo Village", 14.5703, 121.0598, 2.0, "KAP-01"),
+        ("Sta. Mesa Community", 14.5995, 121.0108, 2.0, "STAMESA2026")
     ];
 
     public static async Task SeedAsync(

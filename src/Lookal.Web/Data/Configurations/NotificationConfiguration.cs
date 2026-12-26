@@ -30,6 +30,14 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
             .HasForeignKey(n => n.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // setnull so deleting a request keeps notification history intact
+        builder.HasOne(n => n.Request)
+            .WithMany()
+            .HasForeignKey(n => n.RequestId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(n => n.RequestId);
+
         // index pra mabilis makuha ung mga unread notifications ng user
         builder.HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAtUtc });
     }

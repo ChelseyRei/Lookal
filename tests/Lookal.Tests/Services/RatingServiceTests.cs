@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Lookal.Tests.Services;
 
-// nunit tests pra sa ratingservice (star boundaries, 7-day vs 8-day window, duplicate check, at reputation tiers)
+// nunit tests pra sa ratingservice (star boundaries, 7-day vs 8-day window, duplicate check, completion rate, visibility scoping, at reputation tiers)
 [TestFixture]
 public class RatingServiceTests
 {
@@ -112,7 +112,7 @@ public class RatingServiceTests
     }
 
     [Test]
-    public async Task SubmitRatingAsync_WhenSameUserRatesTwice_ReturnsDuplicateRatingError()
+    public async Task SubmitRatingAsync_WhenSameUserRatesTwiceOrOutsiderOrTooLongComment_ReturnsExpectedError()
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
@@ -120,12 +120,18 @@ public class RatingServiceTests
         var service = new RatingService(db, new FixedTimeProvider(BaseUtc.AddHours(1)));
         await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 5));
 
-        // act - pangalawang rating ng parehong user sa parehong task
+        // act
         var duplicate = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 4));
+        var outsider = await service.SubmitRatingAsync(Guid.NewGuid(), new SubmitRatingDto(request.Id, 5));
+        var tooLong = await service.SubmitRatingAsync(requesterId, new SubmitRatingDto(request.Id, 5, new string('a', RatingService.MaxCommentLength + 1)));
 
         // assert
         Assert.That(duplicate.Succeeded, Is.False);
         Assert.That(duplicate.Errors[0].Code, Is.EqualTo("DUPLICATE_RATING"));
+        Assert.That(outsider.Succeeded, Is.False);
+        Assert.That(outsider.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
+        Assert.That(tooLong.Succeeded, Is.False);
+        Assert.That(tooLong.Errors[0].Code, Is.EqualTo("COMMENT_TOO_LONG"));
     }
 
     [Test]
@@ -164,29 +170,83 @@ public class RatingServiceTests
     }
 
     [Test]
-    public async Task GetUserReputationAsync_ComputesAverageRatingCountsAndTierFromDatabase()
+    public async Task GetUserReputationAsync_ComputesAverageRatingCountsCompletionRateAndTierFromDatabase()
     {
-        // arrange - 3 natapos na tasks ni helper na may 5, 4, 5 stars (avg = 4.67 -> Rising Helper)
+        // arrange - 3 natapos na tasks at 1 cancelled task ni helper (completion rate = 75.0%)
         await using var db = TestAppDbContext.CreateInMemory();
-        var helperId = Guid.NewGuid();
+        var helper = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "+639171234567",
+            PhoneNumber = "+639171234567",
+            FullName = "Ben Helper",
+            DateOfBirth = new DateOnly(1995, 1, 1)
+        };
+        db.Users.Add(helper);
+        await db.SaveChangesAsync();
+
         var service = new RatingService(db, new FixedTimeProvider(BaseUtc.AddHours(1)));
 
-        var (req1, _, task1) = await SeedPaidRequestAsync(db, existingHelperId: helperId);
-        var (req2, _, task2) = await SeedPaidRequestAsync(db, existingHelperId: helperId);
-        var (req3, _, task3) = await SeedPaidRequestAsync(db, existingHelperId: helperId);
+        var (req1, _, task1) = await SeedPaidRequestAsync(db, existingHelperId: helper.Id);
+        var (req2, _, task2) = await SeedPaidRequestAsync(db, existingHelperId: helper.Id);
+        var (req3, _, task3) = await SeedPaidRequestAsync(db, existingHelperId: helper.Id);
+
+        var cancelled = new ErrandRequest(
+            req1, Guid.NewGuid(), "Cancelled task", "Details",
+            RequestCategory.Errands, 14.60, 121.03, BaseUtc.AddHours(2), 50m, createdAtUtc: BaseUtc);
+        cancelled.AcceptByHelper(helper.Id, BaseUtc.AddMinutes(1));
+        cancelled.Cancel(helper.Id);
+        db.Set<ErrandRequest>().Add(cancelled);
+        await db.SaveChangesAsync();
 
         await service.SubmitRatingAsync(req1, new SubmitRatingDto(task1.Id, 5));
         await service.SubmitRatingAsync(req2, new SubmitRatingDto(task2.Id, 4));
         await service.SubmitRatingAsync(req3, new SubmitRatingDto(task3.Id, 5));
 
         // act
-        var rep = await service.GetUserReputationAsync(helperId);
+        var rep = await service.GetUserReputationAsync(helper.Id);
 
         // assert
+        Assert.That(rep.FullName, Is.EqualTo("Ben Helper"));
         Assert.That(rep.TotalTasksCompleted, Is.EqualTo(3));
+        Assert.That(rep.CompletionRate, Is.EqualTo(75.0));
         Assert.That(rep.TotalRatingsReceived, Is.EqualTo(3));
         Assert.That(rep.AverageRating, Is.EqualTo(4.67));
         Assert.That(rep.Tier, Is.EqualTo(ReputationTier.RisingHelper));
         Assert.That(rep.TrustLabel, Is.EqualTo("Rising Helper"));
+    }
+
+    [Test]
+    public async Task GetVisibleUserReputationAsync_EnforcesExistenceBlockAndCommunityBoundaries()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var commA = Guid.NewGuid();
+        var commB = Guid.NewGuid();
+
+        var userA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171000001", PhoneNumber = "+639171000001", FullName = "Ana", CommunityId = commA, DateOfBirth = new DateOnly(1995, 1, 1) };
+        var neighborA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171000002", PhoneNumber = "+639171000002", FullName = "Ben", CommunityId = commA, DateOfBirth = new DateOnly(1995, 1, 1) };
+        var blockedA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171000003", PhoneNumber = "+639171000003", FullName = "Carl", CommunityId = commA, DateOfBirth = new DateOnly(1995, 1, 1) };
+        var outsiderB = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171000004", PhoneNumber = "+639171000004", FullName = "Dan", CommunityId = commB, DateOfBirth = new DateOnly(1995, 1, 1) };
+
+        db.Users.AddRange(userA, neighborA, blockedA, outsiderB);
+        db.Set<UserBlock>().Add(new UserBlock(userA.Id, blockedA.Id, BaseUtc));
+        await db.SaveChangesAsync();
+
+        var service = new RatingService(db, new FixedTimeProvider(BaseUtc));
+
+        // act
+        var missingRes = await service.GetVisibleUserReputationAsync(Guid.NewGuid(), userA.Id);
+        var sameCommRes = await service.GetVisibleUserReputationAsync(neighborA.Id, userA.Id);
+        var blockedRes = await service.GetVisibleUserReputationAsync(blockedA.Id, userA.Id);
+        var crossCommRes = await service.GetVisibleUserReputationAsync(outsiderB.Id, userA.Id);
+        var adminCrossCommRes = await service.GetVisibleUserReputationAsync(outsiderB.Id, userA.Id, isAdmin: true);
+
+        // assert
+        Assert.That(missingRes.Succeeded, Is.False);
+        Assert.That(sameCommRes.Succeeded, Is.True);
+        Assert.That(blockedRes.Succeeded, Is.False);
+        Assert.That(crossCommRes.Succeeded, Is.False);
+        Assert.That(adminCrossCommRes.Succeeded, Is.True);
     }
 }

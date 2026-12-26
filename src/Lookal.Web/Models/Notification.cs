@@ -13,24 +13,33 @@ public enum NotificationType
     TaskExpired = 8,
     VerificationUpdated = 9,
     AccountWarning = 10,
-    ReportResolved = 11
+    ReportResolved = 11,
+    VerificationSubmitted = 12,
+    ReportSubmitted = 13
 }
 
 // inheritance + encapsulation - in-app notification sa mga task updates, naka private set ung isread
 public class Notification : BaseEntity
 {
     public Guid UserId { get; private set; }
+    public Guid? RequestId { get; private set; }
     public NotificationType Type { get; private set; }
     public string Body { get; private set; } = string.Empty;
     public bool IsRead { get; private set; }
 
     public ApplicationUser? User { get; private set; }
+    public ErrandRequest? Request { get; private set; }
 
     private Notification()
     {
     }
 
-    public Notification(Guid userId, NotificationType type, string body, DateTime? createdAtUtc = null)
+    public Notification(
+        Guid userId,
+        NotificationType type,
+        string body,
+        DateTime? createdAtUtc = null,
+        Guid? requestId = null)
         : base(Guid.NewGuid(), createdAtUtc ?? DateTime.UtcNow)
     {
         if (userId == Guid.Empty)
@@ -40,6 +49,7 @@ public class Notification : BaseEntity
             throw new ArgumentException("Notification body is required.", nameof(body));
 
         UserId = userId;
+        RequestId = requestId.HasValue && requestId.Value != Guid.Empty ? requestId.Value : null;
         Type = type;
         Body = body.Trim();
         IsRead = false;

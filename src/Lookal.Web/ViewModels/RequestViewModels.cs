@@ -4,19 +4,23 @@ using Lookal.Web.Services;
 
 namespace Lookal.Web.ViewModels;
 
-// viewmodel pra sa community feed page (requests/index) - may category filter at listahan ng open requests
+// viewmodel pra sa community feed page (requests/index) - may category/sort filter, verification status, at listahan ng open requests
 public sealed class RequestFeedVm
 {
     public RequestCategory? SelectedCategory { get; set; }
+    public string? SortBy { get; set; }
+    public VerificationStatus CurrentVerificationStatus { get; set; }
     public bool ShowVerificationBanner { get; set; }
     public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
 }
 
-// viewmodel pra sa my requests at my tasks list pages
+// viewmodel pra sa my requests at my tasks (active + history tabs) list pages
 public sealed class RequestListVm
 {
     public string Heading { get; set; } = string.Empty;
+    public string ActiveTab { get; set; } = "active";
     public IReadOnlyList<RequestSummaryDto> Requests { get; set; } = Array.Empty<RequestSummaryDto>();
+    public IReadOnlyList<RequestSummaryDto> HistoryRequests { get; set; } = Array.Empty<RequestSummaryDto>();
 }
 
 // viewmodel pra sa create request form (requests/create) - pwedeng i-bind directly ng frontend gamit asp-for

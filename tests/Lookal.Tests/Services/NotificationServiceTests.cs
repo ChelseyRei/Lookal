@@ -75,4 +75,36 @@ public class NotificationServiceTests
         Assert.That(updatedCount, Is.EqualTo(2));
         Assert.That(unreadAfter, Is.EqualTo(0));
     }
+
+    [Test]
+    public async Task CreateNotificationAsync_PersistsRequestIdWhenSuppliedAndNullWhenOmitted()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var clock = new FixedTimeProvider(BaseUtc);
+        var service = new NotificationService(db, clock);
+        var userId = Guid.NewGuid();
+        var requestId = Guid.NewGuid();
+
+        // act
+        var withRequest = await service.CreateNotificationAsync(
+            userId,
+            NotificationType.HelperOffered,
+            "Helper offered",
+            requestId: requestId);
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var withoutRequest = await service.CreateNotificationAsync(
+            userId,
+            NotificationType.VerificationUpdated,
+            "ID verified");
+
+        var list = await service.GetUserNotificationsAsync(userId);
+
+        // assert
+        Assert.That(withRequest.RequestId, Is.EqualTo(requestId));
+        Assert.That(withoutRequest.RequestId, Is.Null);
+        Assert.That(list.First(n => n.Id == withRequest.Id).RequestId, Is.EqualTo(requestId));
+        Assert.That(list.First(n => n.Id == withoutRequest.Id).RequestId, Is.Null);
+    }
 }

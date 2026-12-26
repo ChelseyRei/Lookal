@@ -9,4 +9,5 @@ public sealed record NotificationDto(
     NotificationType Type,
     string Body,
     bool IsRead,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    Guid? RequestId = null);

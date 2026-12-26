@@ -11,4 +11,10 @@ public interface IRatingService
     Task<UserReputationDto> GetUserReputationAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<UserReputationDto>> GetVisibleUserReputationAsync(
+        Guid targetUserId,
+        Guid viewerUserId,
+        bool isAdmin = false,
+        CancellationToken cancellationToken = default);
 }

@@ -259,6 +259,22 @@ public class ErrandRequest : BaseEntity
         Status = RequestStatus.Completed;
     }
 
+    // auto-complete ng paid task pag lumagpas na ung 7-day rating window kahit isang party lng (o wala) ung nag-rate
+    public void AutoCompleteAfterRatingWindow(DateTime utcNow, DateTime? paidAtUtc = null)
+    {
+        var now = EnsureUtc(utcNow);
+
+        if (Status != RequestStatus.Paid)
+            throw new InvalidOperationException($"Cannot auto-complete task when status is {Status}.");
+
+        var anchor = EnsureUtc(paidAtUtc ?? DeliveredAtUtc ?? CreatedAtUtc);
+        if (now <= anchor.Add(Rating.RatingWindow))
+            throw new InvalidOperationException("The 7-day rating window has not yet elapsed.");
+
+        CompletedAtUtc = now;
+        Status = RequestStatus.Completed;
+    }
+
     // pwedeng i-cancel ng requester o assigned helper hangga't di pa delivered
     public void Cancel(Guid actorUserId)
     {

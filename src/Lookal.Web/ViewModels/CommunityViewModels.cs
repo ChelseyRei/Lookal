@@ -3,11 +3,14 @@ using Lookal.Web.Services;
 
 namespace Lookal.Web.ViewModels;
 
-// viewmodel pra sa listahan ng active communities + join form (communities/index)
+// community list + join form used by communities/index and onboarding
 public sealed class CommunityListVm
 {
     public IReadOnlyList<CommunitySummaryDto> Communities { get; set; } = Array.Empty<CommunitySummaryDto>();
     public JoinCommunityVm JoinForm { get; set; } = new();
+    public Guid? CurrentCommunityId { get; set; }
+    public string? CurrentCommunityName { get; set; }
+    public bool FromOnboarding { get; set; }
 }
 
 // viewmodel pra sa pagsali ng user gamit ung invite code (communities/join)

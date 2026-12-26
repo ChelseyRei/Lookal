@@ -23,6 +23,9 @@ public sealed class ReportConfiguration : IEntityTypeConfiguration<Report>
         builder.Property(r => r.Note)
             .HasMaxLength(2000);
 
+        builder.Property(r => r.ResolutionNote)
+            .HasMaxLength(1000);
+
         builder.Property(r => r.Status).IsRequired();
         builder.Property(r => r.CreatedAtUtc).IsRequired();
 
@@ -38,5 +41,10 @@ public sealed class ReportConfiguration : IEntityTypeConfiguration<Report>
 
         builder.HasIndex(r => new { r.Status, r.CreatedAtUtc });
         builder.HasIndex(r => new { r.TargetType, r.TargetId });
+
+        // partial unique index pra di magkadoble ung open report mula sa iisang reporter sa parehong target
+        builder.HasIndex(r => new { r.ReporterId, r.TargetType, r.TargetId })
+            .IsUnique()
+            .HasFilter("\"Status\" = 0");
     }
 }

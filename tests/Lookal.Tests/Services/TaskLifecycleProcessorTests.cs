@@ -2,11 +2,13 @@ using Lookal.Tests.Helpers;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.Services.Validation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace Lookal.Tests.Services;
 
-// nunit tests pra sa tasklifecycleprocessor (5-min confirm timeout, deadline expire, 24-hr delivered auto-confirm + boundary checks)
+// nunit tests pra sa tasklifecycleprocessor (lahat ng 4 timeout rules + boundary checks) at tasklifecyclebackgroundservice
 [TestFixture]
 public class TaskLifecycleProcessorTests
 {
@@ -19,10 +21,25 @@ public class TaskLifecycleProcessorTests
         return new TaskLifecycleProcessor(requestService);
     }
 
+    private sealed class CountingProcessor : ITaskLifecycleProcessor
+    {
+        public int Calls { get; private set; }
+        public bool ThrowOnFirstCall { get; init; }
+
+        public Task<TaskSweepResult> RunSweepAsync(CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            if (ThrowOnFirstCall && Calls == 1)
+                throw new InvalidOperationException("Simulated transient sweep failure.");
+
+            return Task.FromResult(new TaskSweepResult(1, 0, 0, 0));
+        }
+    }
+
     [Test]
     public async Task RunSweepAsync_JustBeforeEachCutoff_DoesNotModifyAnyRequest()
     {
-        // arrange - lahat ng 3 requests ay 1 second bago ung cutoff nila (boundary check)
+        // arrange - lahat ng 4 requests ay bago pa ung cutoff nila (boundary check)
         await using var db = TestAppDbContext.CreateInMemory();
         var communityId = Guid.NewGuid();
         var requesterId = Guid.NewGuid();
@@ -39,10 +56,18 @@ public class TaskLifecycleProcessorTests
         deliveredReq.StartTask(helperId);
         deliveredReq.MarkDelivered(helperId, BaseUtc);
 
-        db.Set<ErrandRequest>().AddRange(pendingReq, openReq, deliveredReq);
+        var paidReq = new ErrandRequest(requesterId, communityId, "Paid", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(30), 50m, createdAtUtc: BaseUtc);
+        paidReq.AcceptByHelper(helperId, BaseUtc);
+        paidReq.ConfirmHelper(requesterId, BaseUtc);
+        paidReq.StartTask(helperId);
+        paidReq.MarkDelivered(helperId, BaseUtc);
+        paidReq.ConfirmDelivery(requesterId);
+        paidReq.MarkPaid();
+
+        db.Set<ErrandRequest>().AddRange(pendingReq, openReq, deliveredReq, paidReq);
         await db.SaveChangesAsync();
 
-        // act - patakbuhin sa BaseUtc + 4m59s (bago pa mag-5 mins at bago mag-24 hrs)
+        // act - patakbuhin sa BaseUtc + 4m59s
         var clock = new FixedTimeProvider(BaseUtc.AddMinutes(4).AddSeconds(59));
         var processor = CreateProcessor(db, clock);
         var result = await processor.RunSweepAsync();
@@ -51,13 +76,15 @@ public class TaskLifecycleProcessorTests
         Assert.That(result.ReleasedConfirmations, Is.EqualTo(0));
         Assert.That(result.ExpiredRequests, Is.EqualTo(0));
         Assert.That(result.AutoConfirmedDeliveries, Is.EqualTo(0));
+        Assert.That(result.AutoCompletedPaidTasks, Is.EqualTo(0));
         Assert.That(pendingReq.Status, Is.EqualTo(RequestStatus.PendingConfirmation));
         Assert.That(openReq.Status, Is.EqualTo(RequestStatus.Open));
         Assert.That(deliveredReq.Status, Is.EqualTo(RequestStatus.Delivered));
+        Assert.That(paidReq.Status, Is.EqualTo(RequestStatus.Paid));
     }
 
     [Test]
-    public async Task RunSweepAsync_PastAllCutoffs_ReleasesConfirmationsExpiresOpenAndAutoConfirmsDelivered()
+    public async Task RunSweepAsync_PastAllCutoffs_ReleasesExpiresAutoConfirmsAndAutoCompletesPaid()
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
@@ -65,33 +92,69 @@ public class TaskLifecycleProcessorTests
         var requesterId = Guid.NewGuid();
         var helperId = Guid.NewGuid();
 
-        var pendingReq = new ErrandRequest(requesterId, communityId, "Pending", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(48), 50m, createdAtUtc: BaseUtc);
+        var pendingReq = new ErrandRequest(requesterId, communityId, "Pending", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddDays(10), 50m, createdAtUtc: BaseUtc);
         pendingReq.AcceptByHelper(helperId, BaseUtc);
 
         var overdueReq = new ErrandRequest(requesterId, communityId, "Overdue", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(1), 50m, createdAtUtc: BaseUtc);
 
-        var deliveredReq = new ErrandRequest(requesterId, communityId, "Delivered", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddHours(48), 50m, createdAtUtc: BaseUtc);
+        var deliveredReq = new ErrandRequest(requesterId, communityId, "Delivered", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddDays(10), 50m, createdAtUtc: BaseUtc);
         deliveredReq.AcceptByHelper(helperId, BaseUtc);
         deliveredReq.ConfirmHelper(requesterId, BaseUtc);
         deliveredReq.StartTask(helperId);
         deliveredReq.MarkDelivered(helperId, BaseUtc);
 
-        db.Set<ErrandRequest>().AddRange(pendingReq, overdueReq, deliveredReq);
+        var paidReq = new ErrandRequest(requesterId, communityId, "Paid", "Desc", RequestCategory.Errands, 14.6, 121.0, BaseUtc.AddDays(10), 50m, createdAtUtc: BaseUtc);
+        paidReq.AcceptByHelper(helperId, BaseUtc);
+        paidReq.ConfirmHelper(requesterId, BaseUtc);
+        paidReq.StartTask(helperId);
+        paidReq.MarkDelivered(helperId, BaseUtc);
+        paidReq.ConfirmDelivery(requesterId);
+        paidReq.MarkPaid();
+
+        db.Set<ErrandRequest>().AddRange(pendingReq, overdueReq, deliveredReq, paidReq);
         await db.SaveChangesAsync();
 
-        // act - advance clock to BaseUtc + 24 hours
-        var clock = new FixedTimeProvider(BaseUtc.AddHours(24));
+        // act - advance clock past 7 days + 1 second so all 4 cutoffs trigger
+        var clock = new FixedTimeProvider(BaseUtc.AddDays(7).AddSeconds(1));
         var processor = CreateProcessor(db, clock);
         var result = await processor.RunSweepAsync();
 
-        // assert - lahat ng 3 timeout rules dapat gumana
+        // assert - lahat ng 4 timeout rules dapat gumana
         Assert.That(result.ReleasedConfirmations, Is.EqualTo(1));
         Assert.That(result.ExpiredRequests, Is.EqualTo(1));
         Assert.That(result.AutoConfirmedDeliveries, Is.EqualTo(1));
+        Assert.That(result.AutoCompletedPaidTasks, Is.EqualTo(1));
 
         Assert.That(pendingReq.Status, Is.EqualTo(RequestStatus.Open));
         Assert.That(pendingReq.HelperId, Is.Null);
         Assert.That(overdueReq.Status, Is.EqualTo(RequestStatus.Expired));
         Assert.That(deliveredReq.Status, Is.EqualTo(RequestStatus.AwaitingPayment));
+        Assert.That(paidReq.Status, Is.EqualTo(RequestStatus.Completed));
+    }
+
+    [Test]
+    public async Task TaskLifecycleBackgroundService_SurvivesTransientProcessorExceptionAndContinuesSweeping()
+    {
+        // arrange
+        var fakeProcessor = new CountingProcessor { ThrowOnFirstCall = true };
+        var services = new ServiceCollection();
+        services.AddSingleton<ITaskLifecycleProcessor>(fakeProcessor);
+        await using var provider = services.BuildServiceProvider();
+
+        var worker = new TaskLifecycleBackgroundService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<TaskLifecycleBackgroundService>.Instance,
+            TimeSpan.FromMilliseconds(15));
+
+        using var cts = new CancellationTokenSource();
+
+        // act
+        await worker.StartAsync(cts.Token);
+        await Task.Delay(80);
+        cts.Cancel();
+        await worker.StopAsync(CancellationToken.None);
+
+        // assert - kahit nag-throw ung unang tick, tumuloy pa din sa susunod na ticks
+        Assert.That(fakeProcessor.Calls, Is.GreaterThanOrEqualTo(2));
     }
 }

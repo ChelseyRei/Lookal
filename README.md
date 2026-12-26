@@ -146,13 +146,13 @@ Stop the app at any time by pressing `Ctrl + C` in the terminal.
 
 ## Current limits
 
-These features aren't finished yet, so don't expect them to work:
+These items are intentionally scoped to localhost development or deferred for future work:
 
-- The city and street address are not saved.
-- ID and selfie uploads are not stored.
-- The request feed shows sample data, not records from the database.
-- Phone verification is a development stub. Any real SMS code is rejected, and only `123456` works in Development.
-- There is no password reset.
+- **SMS OTP verification** uses a development stub (`DevelopmentOtpService`). Only `123456` works in Development, and running outside Development requires registering a live `IOtpService` provider.
+- **Private ID and selfie uploads** are validated (JPG/PNG magic bytes, 5 MB max) and stored locally outside `wwwroot` under `src/Lookal.Web/App_Data/private-uploads/` (unencrypted local disk rather than cloud object storage).
+- **Notifications and task chat** are persisted in PostgreSQL and delivered via server-rendered pages rather than real-time WebSockets/SignalR or FCM push notifications.
+- **Payments** are cash-on-completion with dual confirmation; online payment gateways (GCash/Maya) are out of scope.
+- **Password reset** is not included in this version.
 
 ## Project layout
 
@@ -361,7 +361,7 @@ dotnet user-secrets set "ConnectionStrings:Default" 'Host=localhost;Database=loo
 
 ## Database Migration Note
 
-After pulling the `AddUserCommunityFkAndCommunityNameIndex` migration, apply it to your local PostgreSQL database before running the app:
+After pulling new database migrations (including `AddUserCommunityFkAndCommunityNameIndex` and `HardenConstraintsConcurrencyAndReportNotes`), apply them to your local PostgreSQL database before running the app:
 
 ```powershell
 dotnet ef database update --project src/Lookal.Web

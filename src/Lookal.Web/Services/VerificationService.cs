@@ -26,7 +26,7 @@ public sealed class VerificationService : IVerificationService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    // validate id photo at selfie (e-401), save privately, at mark user as pending verification
+    // validate id photo at selfie (e-401), block duplicate pending submissions, save privately, at notify admins
     public async Task<ServiceResult<VerificationSubmissionDto>> SubmitVerificationAsync(
         Guid userId,
         SubmitVerificationDto dto,
@@ -44,6 +44,19 @@ public sealed class VerificationService : IVerificationService
         if (user.VerificationStatus == VerificationStatus.Verified)
             return ServiceResult<VerificationSubmissionDto>.Fail("ALREADY_VERIFIED", string.Empty, "Your account is already verified.");
 
+        var hasPendingSubmission = user.VerificationStatus == VerificationStatus.Pending ||
+            await _db.Set<VerificationSubmission>()
+                .AsNoTracking()
+                .AnyAsync(v => v.UserId == userId && v.Status == VerificationStatus.Pending, cancellationToken);
+
+        if (hasPendingSubmission)
+        {
+            return ServiceResult<VerificationSubmissionDto>.Fail(
+                "ALREADY_PENDING",
+                string.Empty,
+                "You already have a verification submission pending admin review.");
+        }
+
         // check pareho ung id photo at selfie laban sa e-401 (extension, magic bytes, at 5 mb max)
         var idExt = ValidateImageFile(dto.IdPhoto);
         if (idExt is null)
@@ -53,28 +66,50 @@ public sealed class VerificationService : IVerificationService
         if (selfieExt is null)
             return ServiceResult<VerificationSubmissionDto>.Fail("E-401", nameof(dto.Selfie), TaskErrorMessages.E401);
 
-        var idPath = await _storage.SavePrivateFileAsync("verifications", idExt, dto.IdPhoto.Content, cancellationToken);
-        var selfiePath = await _storage.SavePrivateFileAsync("verifications", selfieExt, dto.Selfie.Content, cancellationToken);
+        string? idPath = null;
+        string? selfiePath = null;
 
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var submission = new VerificationSubmission(user.Id, idPath, selfiePath, utcNow);
+        try
+        {
+            idPath = await _storage.SavePrivateFileAsync("verifications", idExt, dto.IdPhoto.Content, cancellationToken);
+            selfiePath = await _storage.SavePrivateFileAsync("verifications", selfieExt, dto.Selfie.Content, cancellationToken);
 
-        _db.Set<VerificationSubmission>().Add(submission);
-        user.VerificationStatus = VerificationStatus.Pending;
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var submission = new VerificationSubmission(user.Id, idPath, selfiePath, utcNow);
 
-        await _db.SaveChangesAsync(cancellationToken);
+            _db.Set<VerificationSubmission>().Add(submission);
+            user.VerificationStatus = VerificationStatus.Pending;
 
-        return ServiceResult<VerificationSubmissionDto>.Ok(new VerificationSubmissionDto(
-            submission.Id,
-            submission.UserId,
-            user.FullName,
-            submission.IdPhotoPath,
-            submission.SelfiePath,
-            submission.Status,
-            submission.ReviewedById,
-            submission.ReviewedAtUtc,
-            submission.RejectionReason,
-            submission.CreatedAtUtc));
+            var adminIds = await AdminRoleChecker.GetActiveAdminUserIdsAsync(_db, cancellationToken);
+            var adminNotice = $"New ID verification submitted by {user.FullName}.";
+            foreach (var adminId in adminIds)
+            {
+                _db.Set<Notification>().Add(new Notification(adminId, NotificationType.VerificationSubmitted, adminNotice, utcNow));
+            }
+
+            await _db.SaveChangesAsync(cancellationToken);
+
+            return ServiceResult<VerificationSubmissionDto>.Ok(new VerificationSubmissionDto(
+                submission.Id,
+                submission.UserId,
+                user.FullName,
+                submission.IdPhotoPath,
+                submission.SelfiePath,
+                submission.Status,
+                submission.ReviewedById,
+                submission.ReviewedAtUtc,
+                submission.RejectionReason,
+                submission.CreatedAtUtc));
+        }
+        catch
+        {
+            if (idPath is not null)
+                await SafeDeleteAsync(idPath);
+            if (selfiePath is not null)
+                await SafeDeleteAsync(selfiePath);
+
+            throw;
+        }
     }
 
     // e-401 validation - parehong extension at magic-byte header ung chinecheck pra di malusutan ng fake renamed files
@@ -102,5 +137,17 @@ public sealed class VerificationService : IVerificationService
         }
 
         return null;
+    }
+
+    private async Task SafeDeleteAsync(string relativePath)
+    {
+        try
+        {
+            await _storage.DeletePrivateFileAsync(relativePath, CancellationToken.None);
+        }
+        catch
+        {
+            // best-effort cleanup pra ung original db/storage exception ung umangat
+        }
     }
 }
