@@ -25,7 +25,7 @@ public sealed class SuspendedAccountMiddleware
 
     public async Task InvokeAsync(HttpContext context, AppDbContext db)
     {
-        // hayaan makalusot ung login/logout/suspended paths pra di mag-loop at makapag-sign out pa din ung suspended user
+        // bypass auth/suspended routes para di mag-redirect loop and users can still log out
         if (IsBypassPath(context.Request.Path))
         {
             await _next(context);
@@ -44,7 +44,7 @@ public sealed class SuspendedAccountMiddleware
 
                 if (isSuspended)
                 {
-                    // browser html page navigations redirect sa /Account/Suspended; lahat ng post/ajax/json/cli ay 403 e-501
+                    // browser get redirects to suspended page lang, keep 403 for post/ajax
                     if (IsBrowserPageGet(context.Request))
                     {
                         context.Response.Redirect("/Account/Suspended");
@@ -82,6 +82,7 @@ public sealed class SuspendedAccountMiddleware
         }
 
         var accept = request.Headers.Accept.ToString();
-        return accept.Contains("text/html", StringComparison.OrdinalIgnoreCase);
+        return !accept.Contains("application/json", StringComparison.OrdinalIgnoreCase) ||
+               accept.Contains("text/html", StringComparison.OrdinalIgnoreCase);
     }
 }

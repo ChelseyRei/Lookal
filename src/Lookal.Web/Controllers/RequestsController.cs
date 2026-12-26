@@ -45,6 +45,14 @@ public sealed class RequestsController : AuthenticatedControllerBase
         return View(vm);
     }
 
+    private static string NormalizeSortBy(string? sortBy) =>
+        sortBy?.Trim().ToLowerInvariant() switch
+        {
+            "fee" => "fee",
+            "newest" => "newest",
+            _ => "deadline"
+        };
+
     [HttpGet]
     public async Task<IActionResult> MyRequests(CancellationToken cancellationToken)
     {

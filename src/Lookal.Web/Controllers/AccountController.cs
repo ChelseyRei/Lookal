@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.ViewModels;
@@ -16,16 +18,22 @@ public class AccountController : Controller
     private readonly IAccountService _accounts;
     private readonly IOtpService _otp;
     private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly ICommunityService _communities;
+    private readonly IRatingService _ratings;
 
     [ActivatorUtilitiesConstructor]
     public AccountController(
         IAccountService accounts,
         IOtpService otp,
-        SignInManager<ApplicationUser> signInManager)
+        SignInManager<ApplicationUser> signInManager,
+        ICommunityService communities,
+        IRatingService ratings)
     {
         _accounts = accounts;
         _otp = otp;
         _signInManager = signInManager;
+        _communities = communities;
+        _ratings = ratings;
     }
 
     public AccountController(
@@ -189,17 +197,58 @@ public class AccountController : Controller
     public IActionResult Suspended() => View();
 
     [Authorize]
-    public IActionResult JoinCommunity() => View();
+    [HttpGet]
+    public async Task<IActionResult> JoinCommunity(CancellationToken cancellationToken)
+    {
+        var activeCommunities = await _communities.GetActiveCommunitiesAsync(cancellationToken);
 
+        CommunitySummaryDto? current = null;
+        if (!User.IsInRole(DbInitializer.AdminRoleName) && TryGetCurrentUserId(out var userId))
+        {
+            current = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
+        }
+
+        return View(new CommunityListVm
+        {
+            Communities = activeCommunities,
+            CurrentCommunityId = current?.Id,
+            CurrentCommunityName = current?.Name,
+            FromOnboarding = true
+        });
+    }
+    
     [Authorize]
     public IActionResult VerifyId() => View();
 
     [Authorize]
-    public IActionResult Profile()
+    [HttpGet]
+    public async Task<IActionResult> Profile(CancellationToken cancellationToken)
     {
         ViewData["NavActive"] = "profile";
-        return View();
+
+        // fallback to login if user record is missing na
+        if (!TryGetCurrentUserId(out var userId))
+            return RedirectToAction(nameof(Login));
+
+        var profile = await _accounts.GetProfileSummaryAsync(userId, cancellationToken);
+        if (profile is null)
+            return RedirectToAction(nameof(Login));
+
+        var currentCommunity = await _communities.GetUserCurrentCommunityAsync(userId, cancellationToken);
+        var reputation = await _ratings.GetUserReputationAsync(userId, cancellationToken);
+
+        return View(new ProfileVm
+        {
+            FullName = profile.FullName,
+            PhoneNumber = profile.PhoneNumber,
+            VerificationStatus = profile.VerificationStatus,
+            CommunityName = currentCommunity?.Name,
+            Reputation = reputation
+        });
     }
+
+    private bool TryGetCurrentUserId(out Guid userId) =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
     // Reads the pending registration without removing it, so it survives the next request.
     private PendingRegistration? PeekPending()

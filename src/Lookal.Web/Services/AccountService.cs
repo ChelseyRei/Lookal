@@ -22,6 +22,11 @@ public sealed record RegistrationStart(
     string? ErrorField = null,
     string? ErrorMessage = null);
 
+public sealed record UserProfileDto(
+    string FullName,
+    string PhoneNumber,
+    VerificationStatus VerificationStatus);
+
 public sealed class AccountService : IAccountService
 {
     public static readonly TimeSpan OtpValidityWindow = TimeSpan.FromMinutes(10);
@@ -172,6 +177,21 @@ public sealed class AccountService : IAccountService
             });
             return (user, duplicate);
         }
+    }
+
+    // asnotracking read lang so accountcontroller doesn't touch appdbcontext directly
+    public async Task<UserProfileDto?> GetProfileSummaryAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _userManager.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new UserProfileDto(
+                u.FullName,
+                u.PhoneNumber ?? u.UserName ?? string.Empty,
+                u.VerificationStatus))
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     // E-102 format rule. Accepts 09XX XXX XXXX or +639XX XXX XXXX, with spaces or dashes allowed.

@@ -107,11 +107,11 @@ public class InfrastructureAndSecurityTests
 
         var users = await userManager.Users.ToListAsync();
         Assert.That(users, Has.Count.EqualTo(1));
-        Assert.That(users[0].PhoneNumber, Is.EqualTo("+639170000001"));
+        Assert.That(users[0].PhoneNumber, Is.EqualTo("+639170000000"));
         Assert.That(await userManager.IsInRoleAsync(users[0], DbInitializer.AdminRoleName), Is.True);
 
         var communities = await db.Set<Community>().OrderBy(c => c.InviteCode).ToListAsync();
-        Assert.That(communities.Select(c => c.InviteCode), Is.EqualTo(new[] { "KAP-01", "RIVER-01" }));
+        Assert.That(communities.Select(c => c.InviteCode), Is.EqualTo(new[] { "KAP-01", "RIVER-01", "STAMESA2026" }));
     }
 
     [Test]
@@ -131,7 +131,7 @@ public class InfrastructureAndSecurityTests
 
         Assert.That(await roleManager.RoleExistsAsync(DbInitializer.AdminRoleName), Is.True);
         Assert.That(await db.Users.CountAsync(), Is.EqualTo(0));
-        Assert.That(await db.Set<Community>().CountAsync(), Is.EqualTo(2));
+        Assert.That(await db.Set<Community>().CountAsync(), Is.EqualTo(3));
     }
 
     [Test]

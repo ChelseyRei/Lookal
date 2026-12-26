@@ -17,14 +17,14 @@ builder.Services.AddDbContext<AppDbContext>(options =>
             maxRetryDelay: TimeSpan.FromSeconds(5),
             errorCodesToAdd: null)));
 
-// Keep Identity password options aligned with RegisterViewModel so DbInitializer seeding accepts the same 8+ char letter+digit passwords.
+// keep identity password rules aligned with RegisterViewModel so DbInitializer accepts the same passwords
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
     {
         options.User.RequireUniqueEmail = false;
         options.Password.RequiredLength = 8;
         options.Password.RequireDigit = true;
-        options.Password.RequireLowercase = false;
+        options.Password.RequireLowercase = true;
         options.Password.RequireUppercase = false;
         options.Password.RequireNonAlphanumeric = false;
         options.Lockout.MaxFailedAccessAttempts = 5;
