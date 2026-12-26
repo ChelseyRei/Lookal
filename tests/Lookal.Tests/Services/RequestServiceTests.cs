@@ -319,9 +319,9 @@ public class RequestServiceTests
     }
 
     [Test]
-    public async Task HelperTasks_2C_KeepsUnratedPaidVisibleWithoutCountingToward3TaskCap_AndPopulatesHistoryTab()
+    public async Task HelperTasks_KeepsUnratedPaidVisibleWithoutCountingToward3TaskCap_AndPopulatesHistoryTab()
     {
-        // arrange - 2c: unrated paid task dapat kita pa din sa MyTasks pra makapag-rate, pero di kasama sa e-302 3-task cap!
+        // arrange - unrated paid task stays visible in MyTasks para makapag-rate, without counting toward e-302 3-task cap
         await using var db = TestAppDbContext.CreateInMemory();
         var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
         var requester = CreateUser("+639171111111", "Ana", comm.Id);
@@ -515,7 +515,7 @@ public class RequestServiceTests
         await service.AcceptRequestAsync(cancelReq.Id, helper.Id);
         await service.CancelRequestAsync(cancelReq.Id, requester.Id);
 
-        // Auto-confirm after 24h + Expire overdue + Option B 7-day Paid auto-complete
+        // auto-confirm after 24h, expire overdue, and auto-complete paid past 7-day window
         var now = clock.GetUtcNow().UtcDateTime;
         autoConfirmReq.AcceptByHelper(helper.Id, now);
         autoConfirmReq.ConfirmHelper(requester.Id, now);
@@ -698,5 +698,35 @@ public class RequestServiceTests
         Assert.That(
             feed.Select(r => r.Title),
             Is.EqualTo(new[] { "Soonest", "Mid", "Latest" }));
+    }
+
+    [Test]
+    public async Task AcceptRequestAsync_PopulatesNotificationRequestId()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
+        var requester = CreateUser("+639171002001", "Ana", comm.Id);
+        var helper = CreateUser("+639171002002", "Ben", comm.Id, VerificationStatus.Verified);
+
+        var request = new ErrandRequest(
+            requester.Id, comm.Id, "Pharmacy pickup", "Details", RequestCategory.Medicine,
+            14.60, 120.99, BaseUtc.AddHours(3), 50m, createdAtUtc: BaseUtc);
+
+        db.Set<Community>().Add(comm);
+        db.Users.AddRange(requester, helper);
+        db.Set<ErrandRequest>().Add(request);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(5)));
+
+        // act
+        var result = await service.AcceptRequestAsync(request.Id, helper.Id);
+        var notification = db.Set<Notification>().Single(n => n.UserId == requester.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(notification.Type, Is.EqualTo(NotificationType.HelperOffered));
+        Assert.That(notification.RequestId, Is.EqualTo(request.Id));
     }
 }

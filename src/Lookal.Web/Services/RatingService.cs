@@ -92,8 +92,8 @@ public sealed class RatingService : IRatingService
         {
             request.Complete(utcNow);
             var body = $"\"{request.Title}\" is now completed! Both ratings have been submitted.";
-            _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCompleted, body, utcNow));
-            _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow));
+            _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCompleted, body, utcNow, request.Id));
+            _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow, request.Id));
         }
 
         try

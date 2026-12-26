@@ -215,7 +215,7 @@ public sealed class RequestService : IRequestService
         return await QueryFeedSummariesAsync(ApplyFeedSort(query, sortBy), cancellationToken);
     }
 
-    // admin view-all feed - lahat ng open at unexpired requests sa lahat ng active communities (access control matrix)
+    // admin feed showing all open unexpired requests across active communities
     public async Task<IReadOnlyList<RequestSummaryDto>> GetAllOpenRequestsForAdminAsync(
         RequestCategory? category = null,
         string? sortBy = null,
@@ -379,7 +379,7 @@ public sealed class RequestService : IRequestService
             .ToListAsync(cancellationToken);
     }
 
-    // 2c: active helper tasks + unrated paid/completed tasks within 7-day rating window (nang di ginagalaw ung e-302 3-task cap)
+    // includes unrated paid/completed tasks within 7-day rating window without affecting e-302 3-task cap
     public async Task<IReadOnlyList<RequestSummaryDto>> GetHelperActiveTasksAsync(
         Guid helperId,
         CancellationToken cancellationToken = default)
@@ -450,7 +450,6 @@ public sealed class RequestService : IRequestService
             .ToList();
     }
 
-    // 2c: full helper task history tab (paid, completed, at cancelled tasks ng helper)
     public async Task<IReadOnlyList<RequestSummaryDto>> GetHelperTaskHistoryAsync(
         Guid helperId,
         CancellationToken cancellationToken = default)
@@ -580,7 +579,8 @@ public sealed class RequestService : IRequestService
                     request.RequesterId,
                     NotificationType.HelperOffered,
                     $"{helper.FullName} offered to help with \"{request.Title}\". Confirm within 5 minutes.",
-                    utcNow);
+                    utcNow,
+                    request.Id);
                 await _db.SaveChangesAsync(cancellationToken);
                 return ServiceResult<ErrandRequest>.Ok(request);
             }
@@ -613,7 +613,8 @@ public sealed class RequestService : IRequestService
                 r.HelperId!.Value,
                 NotificationType.HelperConfirmed,
                 $"You were confirmed for \"{r.Title}\". Exact address and chat are now available.",
-                utcNow),
+                utcNow,
+                r.Id),
             cancellationToken);
     }
 
@@ -640,7 +641,8 @@ public sealed class RequestService : IRequestService
                         previousHelperId.Value,
                         NotificationType.HelperDeclined,
                         $"Your offer for \"{r.Title}\" was declined by the requester.",
-                        utcNow);
+                        utcNow,
+                        r.Id);
                 }
             },
             cancellationToken);
@@ -659,7 +661,8 @@ public sealed class RequestService : IRequestService
                 r.RequesterId,
                 NotificationType.TaskStarted,
                 $"Your helper has started \"{r.Title}\".",
-                utcNow),
+                utcNow,
+                r.Id),
             cancellationToken);
     }
 
@@ -676,7 +679,8 @@ public sealed class RequestService : IRequestService
                 r.RequesterId,
                 NotificationType.TaskDelivered,
                 $"\"{r.Title}\" has been marked as delivered. Please confirm delivery.",
-                utcNow),
+                utcNow,
+                r.Id),
             cancellationToken);
     }
 
@@ -697,7 +701,8 @@ public sealed class RequestService : IRequestService
                         r.HelperId.Value,
                         NotificationType.TaskDelivered,
                         $"Delivery was confirmed for \"{r.Title}\". Please confirm cash payment once settled.",
-                        utcNow);
+                        utcNow,
+                        r.Id);
                 }
             },
             cancellationToken);
@@ -724,7 +729,8 @@ public sealed class RequestService : IRequestService
                         otherPartyId.Value,
                         NotificationType.TaskCancelled,
                         $"\"{r.Title}\" was cancelled.",
-                        utcNow);
+                        utcNow,
+                        r.Id);
                 }
             },
             cancellationToken);
@@ -748,7 +754,8 @@ public sealed class RequestService : IRequestService
                     request.RequesterId,
                     NotificationType.TaskExpired,
                     $"Your request \"{request.Title}\" expired because the deadline passed.",
-                    utcNow)];
+                    utcNow,
+                    request.Id)];
             },
             cancellationToken);
     }
@@ -777,7 +784,8 @@ public sealed class RequestService : IRequestService
                         previousHelperId.Value,
                         NotificationType.HelperDeclined,
                         $"Confirmation timed out for \"{request.Title}\". The request was reopened.",
-                        utcNow)]
+                        utcNow,
+                        request.Id)]
                     : Array.Empty<Notification>();
             },
             cancellationToken);
@@ -804,16 +812,16 @@ public sealed class RequestService : IRequestService
                 var body = $"Delivery for \"{request.Title}\" was automatically confirmed after 24 hours. Please confirm cash payment.";
                 var notifications = new List<Notification>
                 {
-                    new(request.RequesterId, NotificationType.TaskDelivered, body, utcNow)
+                    new(request.RequesterId, NotificationType.TaskDelivered, body, utcNow, request.Id)
                 };
                 if (request.HelperId.HasValue)
-                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskDelivered, body, utcNow));
+                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskDelivered, body, utcNow, request.Id));
                 return notifications;
             },
             cancellationToken);
     }
 
-    // background helper (option b) - auto-complete ng paid tasks pag lumagpas na ung 7-day rating window pra wla mastuck sa paid
+    // auto-complete paid tasks past the 7-day rating window para di ma-stuck sa paid
     public async Task<int> AutoCompletePaidRequestsAsync(CancellationToken cancellationToken = default)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
@@ -836,10 +844,10 @@ public sealed class RequestService : IRequestService
                 var body = $"\"{request.Title}\" is now marked completed after the 7-day rating window.";
                 var notifications = new List<Notification>
                 {
-                    new(request.RequesterId, NotificationType.TaskCompleted, body, utcNow)
+                    new(request.RequesterId, NotificationType.TaskCompleted, body, utcNow, request.Id)
                 };
                 if (request.HelperId.HasValue)
-                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow));
+                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow, request.Id));
                 return notifications;
             },
             cancellationToken);
@@ -953,9 +961,9 @@ public sealed class RequestService : IRequestService
         return 0;
     }
 
-    private void AddNotification(Guid userId, NotificationType type, string body, DateTime utcNow)
+    private void AddNotification(Guid userId, NotificationType type, string body, DateTime utcNow, Guid? requestId = null)
     {
-        _db.Set<Notification>().Add(new Notification(userId, type, body, utcNow));
+        _db.Set<Notification>().Add(new Notification(userId, type, body, utcNow, requestId));
     }
 
     // shared helper pra sa lahat ng state transitions - naka-catch din ung concurrency at invalid state exceptions

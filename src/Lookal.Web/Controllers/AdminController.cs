@@ -65,6 +65,13 @@ public sealed class AdminController : AuthenticatedControllerBase
         return File(bytes, contentType);
     }
 
+    [HttpGet]
+    public Task<IActionResult> VerificationImage(
+        Guid submissionId,
+        string kind,
+        CancellationToken cancellationToken) =>
+        VerificationFile(submissionId, kind, cancellationToken);
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ApproveVerification(Guid submissionId, CancellationToken cancellationToken)

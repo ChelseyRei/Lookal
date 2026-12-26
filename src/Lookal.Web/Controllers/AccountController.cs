@@ -7,7 +7,6 @@ using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Lookal.Web.Controllers;
 
@@ -21,7 +20,6 @@ public class AccountController : Controller
     private readonly ICommunityService _communities;
     private readonly IRatingService _ratings;
 
-    [ActivatorUtilitiesConstructor]
     public AccountController(
         IAccountService accounts,
         IOtpService otp,
@@ -34,14 +32,6 @@ public class AccountController : Controller
         _signInManager = signInManager;
         _communities = communities;
         _ratings = ratings;
-    }
-
-    public AccountController(
-        AccountService accounts,
-        IOtpService otp,
-        SignInManager<ApplicationUser> signInManager)
-        : this((IAccountService)accounts, otp, signInManager)
-    {
     }
 
     [HttpGet]
@@ -195,6 +185,20 @@ public class AccountController : Controller
     [HttpGet]
     [AllowAnonymous]
     public IActionResult Suspended() => View();
+
+    // redirect non-admins away from default identity /Account/AccessDenied 404
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult AccessDenied()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            TempData["Error"] = "You do not have permission to access that page.";
+            return RedirectToAction("Index", "Requests");
+        }
+
+        return RedirectToAction(nameof(Login));
+    }
 
     [Authorize]
     [HttpGet]
