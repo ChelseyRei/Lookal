@@ -16,23 +16,35 @@
     }
 </div>
 
-<section class="card mt-4" aria-label="Join a community">
-    <h2 class="card-title mt-0 mb-3">Join with an invite code</h2>
-    <form asp-controller="Communities" asp-action="Join" method="post" novalidate>
-        <div class="field mb-0">
-            <label class="label" for="InviteCode">Community invite code</label>
-            <div class="d-flex flex-column flex-sm-row gap-2">
-                <input id="InviteCode" name="InviteCode" value="@Model.JoinForm.InviteCode" class="input" maxlength="32"
-                    autocomplete="off" placeholder="Enter invite code" required />
-                <button type="submit" class="button button-primary button-compact flex-shrink-0" style="height: 52px;">
-                    Join community
-                </button>
+@if (!isAdmin)
+{
+    <section class="card mt-4" aria-label="Join a community">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-4">
+            <div style="min-width: 240px; flex: 1 1 280px;">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h2 class="card-title m-0">Join with an invite code</h2>
+                    @if (!string.IsNullOrWhiteSpace(Model.CurrentCommunityName))
+                    {
+                        <span class="status status-open">Current: @Model.CurrentCommunityName</span>
+                    }
+                </div>
+                <p class="card-meta mt-1 mb-0">Once you join, open requests from this community will appear in your feed.</p>
             </div>
-            <span class="hint text-danger d-block">@Html.ValidationMessage("InviteCode")</span>
-            <p class="hint">Once you join, open requests from this community will appear in your feed.</p>
+
+            <form asp-controller="Communities" asp-action="Join" method="post" novalidate style="flex: 1 1 360px; max-width: 460px;">
+                <label class="visually-hidden" for="InviteCode">Community invite code</label>
+                <div class="d-flex flex-column flex-sm-row gap-2">
+                    <input id="InviteCode" name="InviteCode" value="@Model.JoinForm.InviteCode" class="input" maxlength="32"
+                        autocomplete="off" placeholder="Enter invite code" required />
+                    <button type="submit" class="button button-primary button-compact flex-shrink-0" style="height: 52px;">
+                        Join community
+                    </button>
+                </div>
+                <span class="hint text-danger d-block m-0 mt-1">@Html.ValidationMessage("InviteCode")</span>
+            </form>
         </div>
-    </form>
-</section>
+    </section>
+}
 
 <h2 class="card-title mt-4">@(isAdmin ? "All communities" : "Active communities")</h2>
 
@@ -68,13 +80,16 @@ else
                     </p>
                     <div class="card-foot">
                         <span class="hint m-0">Created @TimeFormatHelper.FormatManilaDate(community.CreatedAtUtc)</span>
-                        <form asp-controller="Communities" asp-action="ToggleActive" asp-route-id="@community.Id" method="post"
-                            class="m-0">
-                            <input type="hidden" name="activate" value="@(!community.IsActive ? "true" : "false")" />
-                            <button type="submit" class="button-outline">
-                                @(community.IsActive ? "Deactivate" : "Activate")
-                            </button>
-                        </form>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <a class="button-outline" asp-controller="Communities" asp-action="Edit" asp-route-id="@community.Id">Edit</a>
+                            <form asp-controller="Communities" asp-action="ToggleActive" asp-route-id="@community.Id" method="post"
+                                class="m-0">
+                                <input type="hidden" name="activate" value="@(!community.IsActive ? "true" : "false")" />
+                                <button type="submit" class="button-outline">
+                                    @(community.IsActive ? "Deactivate" : "Activate")
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 }
                 else

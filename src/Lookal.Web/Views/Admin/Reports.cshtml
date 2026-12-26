@@ -75,6 +75,10 @@
                         {
                             <a class="button-outline" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@report.TargetId">View reported user</a>
                         }
+                        else if (report.TargetType == ReportTargetType.Message)
+                        {
+                            <span class="hint m-0">Reported chat message ID: <code>@report.TargetId</code></span>
+                        }
                         <a class="button-outline" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@report.ReporterId">View reporter</a>
                     </div>
 

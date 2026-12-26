@@ -34,7 +34,9 @@
                 return string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase) ? "active" : "";
 
             if (string.Equals(page, "requests", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(currentAction, "Create", StringComparison.OrdinalIgnoreCase))
+            && (string.Equals(currentAction, "Create", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(currentAction, "MyRequests", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(currentAction, "MyTasks", StringComparison.OrdinalIgnoreCase)))
                 return "";
 
             return "active";
@@ -50,11 +52,14 @@
             <nav class="nav-links" aria-label="Main">
                 <a class="@NavClass("requests", "Requests")" asp-controller="Requests" asp-action="Index">Nearby
                     requests</a>
+                <a class="@NavClass("myrequests", "Requests", "MyRequests")" asp-controller="Requests"
+                    asp-action="MyRequests">My requests</a>
+                <a class="@NavClass("mytasks", "Requests", "MyTasks")" asp-controller="Requests"
+                    asp-action="MyTasks">My tasks</a>
                 <a class="@NavClass("communities", "Communities")" asp-controller="Communities"
                     asp-action="Index">Communities</a>
                 <a class="@NavClass("notifications", "Notifications")" asp-controller="Notifications"
                     asp-action="Index">Notifications</a>
-                <a class="@NavClass("profile", "Account")" asp-controller="Account" asp-action="Profile">Profile</a>
                 @if (isAdmin)
                 {
                     <a class="@NavClass("admin", "Admin")" asp-controller="Admin" asp-action="Verifications">Admin</a>
@@ -63,7 +68,11 @@
             <div class="topbar-actions">
                 <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Create">Post a
                     request</a>
-                <a class="avatar" asp-controller="Account" asp-action="Profile" aria-label="Your profile">
+                @{
+                    var isProfileActive = !string.IsNullOrEmpty(NavClass("profile", "Account"));
+                }
+                <a class="avatar @(isProfileActive ? "active" : "")" asp-controller="Account" asp-action="Profile"
+                    aria-label="Your profile" title="Your profile" aria-current="@(isProfileActive ? "page" : null)">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -96,7 +105,8 @@
     {
         <nav class="lookal-bottom-nav d-md-none" aria-label="Mobile">
             <a class="@NavClass("requests", "Requests")" asp-controller="Requests" asp-action="Index">Home</a>
-            <a class="@NavClass("create", "Requests", "Create")" asp-controller="Requests" asp-action="Create">Post</a>
+            <a class="@NavClass("myrequests", "Requests", "MyRequests")" asp-controller="Requests" asp-action="MyRequests">Requests</a>
+            <a class="@NavClass("mytasks", "Requests", "MyTasks")" asp-controller="Requests" asp-action="MyTasks">Tasks</a>
             <a class="@NavClass("notifications", "Notifications")" asp-controller="Notifications"
                 asp-action="Index">Alerts</a>
             <a class="@NavClass("profile", "Account")" asp-controller="Account" asp-action="Profile">Profile</a>

@@ -31,23 +31,58 @@
                 <path d="m9 12 2 2 4-4" />
             </svg>
         </span>
-        <div class="banner-text">
-            <strong>Verify your ID to accept requests.</strong>
-            <span>You can browse requests while your ID is reviewed.</span>
-        </div>
-        <a class="button button-compact" asp-controller="Verification" asp-action="Index">Verify now</a>
+        @if (Model.CurrentVerificationStatus == VerificationStatus.Pending)
+        {
+            <div class="banner-text">
+                <strong>Verification pending review.</strong>
+                <span>We're reviewing your ID and selfie. You can browse requests while you wait.</span>
+            </div>
+            <a class="button button-compact" asp-controller="Verification" asp-action="Index">View status</a>
+        }
+        else if (Model.CurrentVerificationStatus == VerificationStatus.Rejected)
+        {
+            <div class="banner-text">
+                <strong>Your ID verification was rejected.</strong>
+                <span>Upload a clear government ID and selfie to accept requests as a helper.</span>
+            </div>
+            <a class="button button-compact" asp-controller="Verification" asp-action="Index">Resubmit ID</a>
+        }
+        else
+        {
+            <div class="banner-text">
+                <strong>Verify your ID to accept requests.</strong>
+                <span>You can browse requests while your ID is reviewed.</span>
+            </div>
+            <a class="button button-compact" asp-controller="Verification" asp-action="Index">Verify now</a>
+        }
     </section>
 }
 
-<div class="chips-row">
+<div class="chips-row d-flex flex-wrap align-items-center justify-content-between gap-3">
     <div class="chips" role="navigation" aria-label="Filter by category">
         <a class="chip @(Model.SelectedCategory is null ? "active" : "")" asp-controller="Requests"
-            asp-action="Index">All</a>
+            asp-action="Index" asp-route-sortBy="@Model.SortBy">All</a>
         @foreach (var category in Enum.GetValues<RequestCategory>())
         {
             <a class="chip @(Model.SelectedCategory == category ? "active" : "")" asp-controller="Requests"
-                asp-action="Index" asp-route-category="@category">@category</a>
+                asp-action="Index" asp-route-category="@category" asp-route-sortBy="@Model.SortBy">@category</a>
         }
+    </div>
+
+    <div class="chips" role="navigation" aria-label="Sort requests">
+        <span class="hint m-0 align-self-center me-1">Sort:</span>
+        <a class="chip @(string.Equals(Model.SortBy, RequestFeedSort.Deadline, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
+            asp-controller="Requests" asp-action="Index"
+            asp-route-category="@Model.SelectedCategory"
+            asp-route-sortBy="@RequestFeedSort.Deadline">Soonest deadline</a>
+        <a class="chip @(string.Equals(Model.SortBy, RequestFeedSort.Fee, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
+            asp-controller="Requests" asp-action="Index"
+            asp-route-category="@Model.SelectedCategory"
+            asp-route-sortBy="@RequestFeedSort.Fee">Highest fee</a>
+        <a class="chip @(string.Equals(Model.SortBy, RequestFeedSort.Newest, StringComparison.OrdinalIgnoreCase) ? "active" : "")"
+            asp-controller="Requests" asp-action="Index"
+            asp-route-category="@Model.SelectedCategory"
+            asp-route-sortBy="@RequestFeedSort.Newest">Newest</a>
     </div>
 </div>
 
