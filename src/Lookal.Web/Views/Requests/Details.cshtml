@@ -2,12 +2,14 @@
 @{
     var r = Model.Request;
     var isParticipant = Model.IsRequester || Model.IsAssignedHelper;
+    // backend sets these, including the 24-hour chat window and the 7-day rating window
     var canChat = Model.CanChat;
+    var canConfirmPayment = Model.CanConfirmPayment;
+    var canRate = Model.CanSubmitRating && !r.CurrentUserHasRated;
     var canCancel = isParticipant && r.Status is RequestStatus.Open
         or RequestStatus.PendingConfirmation
         or RequestStatus.Accepted
         or RequestStatus.InProgress;
-    var canRate = Model.CanSubmitRating;
 
     ViewData["Title"] = r.Title;
 
@@ -179,7 +181,7 @@
             }
             else if (Model.IsRequester)
             {
-                <p class="card-meta mt-0">Helper confirmed! Your exact address is now shared and task chat is open.</p>
+                <p class="card-meta mt-0">Helper confirmed. Your exact address is now shared and task chat is open.</p>
             }
         }
         else if (r.Status == RequestStatus.InProgress)
@@ -206,13 +208,21 @@
         }
         else if (r.Status == RequestStatus.AwaitingPayment)
         {
-            if (Model.CanConfirmPayment)
+            if (canConfirmPayment)
             {
-                <p class="card-meta mt-0">Settle the &#8369;@r.Fee.ToString("N2") fee in cash, then both parties confirm payment below.</p>
+                <p class="card-meta mt-0">Settle the &#8369;@r.Fee.ToString("N2") fee in cash, then confirm below.</p>
             }
-            else if (isParticipant)
+            else if (r.IsPaymentFullyConfirmed)
             {
-                <p class="card-meta mt-0">You've confirmed cash payment. Waiting for the other party to confirm.</p>
+                <p class="card-meta mt-0">Payment is confirmed by both parties.</p>
+            }
+            else if (Model.IsRequester && r.RequesterConfirmedPayment)
+            {
+                <p class="card-meta mt-0">You confirmed the payment. Waiting for your helper to confirm.</p>
+            }
+            else if (Model.IsAssignedHelper && r.HelperConfirmedPayment)
+            {
+                <p class="card-meta mt-0">You confirmed receiving the cash. Waiting for the requester to confirm.</p>
             }
         }
         else if (r.Status == RequestStatus.Paid)
@@ -220,7 +230,7 @@
             <p class="card-meta mt-0">
                 @(r.CurrentUserHasRated
                     ? "Cash payment is confirmed and your rating has been submitted. Waiting for the other party to rate."
-                    : "Cash payment is confirmed! Submit your rating below to complete the task.")
+                    : "Cash payment is confirmed. Submit your rating below to complete the task.")
             </p>
         }
         else if (r.Status == RequestStatus.Completed)
