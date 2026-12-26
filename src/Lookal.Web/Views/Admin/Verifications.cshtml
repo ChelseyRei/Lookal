@@ -75,11 +75,35 @@
                             </div>
                         </div>
 
-                        <div class="mt-3 p-3 rounded-3" style="background: var(--paper); border: 1px solid var(--line-soft);">
-                            <p class="hint mt-0 mb-1"><strong>Stored private files</strong></p>
-                            <p class="hint mt-0 mb-1 text-break">ID photo: <code>@sub.IdPhotoPath</code></p>
-                            <p class="hint m-0 text-break">Selfie: <code>@sub.SelfiePath</code></p>
+                        <div class="row g-2 mt-3">
+                            <div class="col-6">
+                                <p class="hint mt-0 mb-1"><strong>ID photo</strong></p>
+                                <a href="@Url.Action("VerificationImage", "Admin", new { submissionId = sub.Id, kind = "id" })"
+                                   target="_blank" rel="noopener noreferrer"
+                                   class="d-block rounded-3 overflow-hidden"
+                                   style="background: var(--paper); border: 1px solid var(--line-soft);">
+                                    <img src="@Url.Action("VerificationImage", "Admin", new { submissionId = sub.Id, kind = "id" })"
+                                         alt="Submitted ID photo for @sub.UserFullName"
+                                         class="w-100 d-block"
+                                         style="height: 150px; object-fit: cover;"
+                                         loading="lazy" />
+                                </a>
+                            </div>
+                            <div class="col-6">
+                                <p class="hint mt-0 mb-1"><strong>Selfie</strong></p>
+                                <a href="@Url.Action("VerificationImage", "Admin", new { submissionId = sub.Id, kind = "selfie" })"
+                                   target="_blank" rel="noopener noreferrer"
+                                   class="d-block rounded-3 overflow-hidden"
+                                   style="background: var(--paper); border: 1px solid var(--line-soft);">
+                                    <img src="@Url.Action("VerificationImage", "Admin", new { submissionId = sub.Id, kind = "selfie" })"
+                                         alt="Submitted selfie for @sub.UserFullName"
+                                         class="w-100 d-block"
+                                         style="height: 150px; object-fit: cover;"
+                                         loading="lazy" />
+                                </a>
+                            </div>
                         </div>
+                        <p class="hint mt-2 mb-0">Click either photo to view full size in a new tab.</p>
                     </div>
 
                     <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">

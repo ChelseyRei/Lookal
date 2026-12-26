@@ -2,18 +2,14 @@
 @{
     var r = Model.Request;
     var isParticipant = Model.IsRequester || Model.IsAssignedHelper;
-    var canChat = isParticipant && r.Status is RequestStatus.Accepted
-        or RequestStatus.InProgress
-        or RequestStatus.Delivered
-        or RequestStatus.AwaitingPayment
-        or RequestStatus.Paid
-        or RequestStatus.Completed;
+    // backend sets these, including the 24-hour chat window and the 7-day rating window
+    var canChat = Model.CanChat;
+    var canConfirmPayment = Model.CanConfirmPayment;
+    var canRate = Model.CanSubmitRating && !r.CurrentUserHasRated;
     var canCancel = isParticipant && r.Status is RequestStatus.Open
         or RequestStatus.PendingConfirmation
         or RequestStatus.Accepted
         or RequestStatus.InProgress;
-    var canRate = isParticipant && r.HelperId.HasValue
-        && r.Status is RequestStatus.Paid or RequestStatus.Completed;
 
     ViewData["Title"] = r.Title;
 
@@ -154,24 +150,10 @@
             if (Model.IsRequester)
             {
                 <p class="card-meta mt-0">Your request is open and visible to your community.</p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Edit" asp-route-id="@r.Id">Edit request</a>
-                    @if (canCancel)
-                    {
-                        <form asp-controller="Requests" asp-action="Cancel" asp-route-id="@r.Id" method="post" class="m-0" onsubmit="return confirm('Cancel this request?');">
-                            <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Cancel request</button>
-                        </form>
-                    }
-                </div>
             }
             else
             {
                 <p class="card-meta mt-0">Verified helpers can offer to take this errand. The requester will have 5 minutes to confirm.</p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <form asp-controller="Requests" asp-action="Accept" asp-route-id="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-primary button-compact">Accept request</button>
-                    </form>
-                </div>
             }
         }
         else if (r.Status == RequestStatus.PendingConfirmation)
@@ -181,18 +163,6 @@
                 <p class="card-meta mt-0">
                     <strong>@(r.HelperName ?? "A helper")</strong> offered to take this request. Check their profile and confirm within 5 minutes.
                 </p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <form asp-controller="Requests" asp-action="ConfirmHelper" asp-route-id="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-primary button-compact">Confirm helper</button>
-                    </form>
-                    <form asp-controller="Requests" asp-action="DeclineHelper" asp-route-id="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-secondary button-compact">Decline helper</button>
-                    </form>
-                    @if (r.HelperId.HasValue)
-                    {
-                        <a class="button button-secondary button-compact" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@r.HelperId.Value">View helper reputation</a>
-                    }
-                </div>
             }
             else if (Model.IsAssignedHelper)
             {
@@ -208,15 +178,10 @@
             if (Model.IsAssignedHelper)
             {
                 <p class="card-meta mt-0">You are confirmed for this errand. Tap Start when you begin.</p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <form asp-controller="Requests" asp-action="Start" asp-route-id="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-primary button-compact">Start task</button>
-                    </form>
-                </div>
             }
             else if (Model.IsRequester)
             {
-                <p class="card-meta mt-0">Helper confirmed! Your exact address is now shared and task chat is open.</p>
+                <p class="card-meta mt-0">Helper confirmed. Your exact address is now shared and task chat is open.</p>
             }
         }
         else if (r.Status == RequestStatus.InProgress)
@@ -224,11 +189,6 @@
             if (Model.IsAssignedHelper)
             {
                 <p class="card-meta mt-0">Task is in progress. Mark it as delivered once you've completed the errand.</p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <form asp-controller="Requests" asp-action="MarkDelivered" asp-route-id="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-primary button-compact">Mark as delivered</button>
-                    </form>
-                </div>
             }
             else if (Model.IsRequester)
             {
@@ -240,11 +200,6 @@
             if (Model.IsRequester)
             {
                 <p class="card-meta mt-0">Your helper marked this errand as delivered. Confirm once you've received everything.</p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <form asp-controller="Requests" asp-action="ConfirmDelivery" asp-route-id="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-primary button-compact">Confirm delivery</button>
-                    </form>
-                </div>
             }
             else if (Model.IsAssignedHelper)
             {
@@ -253,19 +208,30 @@
         }
         else if (r.Status == RequestStatus.AwaitingPayment)
         {
-            if (isParticipant)
+            if (canConfirmPayment)
             {
-                <p class="card-meta mt-0">Settle the &#8369;@r.Fee.ToString("N2") fee in cash, then both parties confirm payment below.</p>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <form asp-controller="Transactions" asp-action="ConfirmPayment" asp-route-requestId="@r.Id" method="post" class="m-0">
-                        <button type="submit" class="button button-primary button-compact">Confirm cash payment</button>
-                    </form>
-                </div>
+                <p class="card-meta mt-0">Settle the &#8369;@r.Fee.ToString("N2") fee in cash, then confirm below.</p>
+            }
+            else if (r.IsPaymentFullyConfirmed)
+            {
+                <p class="card-meta mt-0">Payment is confirmed by both parties.</p>
+            }
+            else if (Model.IsRequester && r.RequesterConfirmedPayment)
+            {
+                <p class="card-meta mt-0">You confirmed the payment. Waiting for your helper to confirm.</p>
+            }
+            else if (Model.IsAssignedHelper && r.HelperConfirmedPayment)
+            {
+                <p class="card-meta mt-0">You confirmed receiving the cash. Waiting for the requester to confirm.</p>
             }
         }
         else if (r.Status == RequestStatus.Paid)
         {
-            <p class="card-meta mt-0">Cash payment is confirmed! Submit your rating below to complete the task.</p>
+            <p class="card-meta mt-0">
+                @(r.CurrentUserHasRated
+                    ? "Cash payment is confirmed and your rating has been submitted. Waiting for the other party to rate."
+                    : "Cash payment is confirmed. Submit your rating below to complete the task.")
+            </p>
         }
         else if (r.Status == RequestStatus.Completed)
         {
@@ -281,16 +247,74 @@
         }
 
         @{
-            var showBottomCancel = canCancel && !(r.Status == RequestStatus.Open && Model.IsRequester);
+            var hasStatusAction =
+                (r.Status == RequestStatus.Open)
+                || (r.Status == RequestStatus.PendingConfirmation && Model.IsRequester)
+                || (r.Status == RequestStatus.Accepted && Model.IsAssignedHelper)
+                || (r.Status == RequestStatus.InProgress && Model.IsAssignedHelper)
+                || (r.Status == RequestStatus.Delivered && Model.IsRequester)
+                || (r.Status == RequestStatus.AwaitingPayment && Model.CanConfirmPayment);
         }
-        @if (canChat || showBottomCancel)
+
+        @if (hasStatusAction || canChat || canCancel)
         {
-            <div class="d-flex flex-wrap gap-2 mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                @if (r.Status == RequestStatus.Open)
+                {
+                    if (Model.IsRequester)
+                    {
+                        <a class="button button-primary button-compact" asp-controller="Requests" asp-action="Edit" asp-route-id="@r.Id">Edit request</a>
+                    }
+                    else
+                    {
+                        <form asp-controller="Requests" asp-action="Accept" asp-route-id="@r.Id" method="post" class="m-0">
+                            <button type="submit" class="button button-primary button-compact">Accept request</button>
+                        </form>
+                    }
+                }
+                else if (r.Status == RequestStatus.PendingConfirmation && Model.IsRequester)
+                {
+                    <form asp-controller="Requests" asp-action="ConfirmHelper" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Confirm helper</button>
+                    </form>
+                    <form asp-controller="Requests" asp-action="DeclineHelper" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-secondary button-compact">Decline helper</button>
+                    </form>
+                    @if (r.HelperId.HasValue)
+                    {
+                        <a class="button button-secondary button-compact" asp-controller="Ratings" asp-action="Reputation" asp-route-userId="@r.HelperId.Value">View helper reputation</a>
+                    }
+                }
+                else if (r.Status == RequestStatus.Accepted && Model.IsAssignedHelper)
+                {
+                    <form asp-controller="Requests" asp-action="Start" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Start task</button>
+                    </form>
+                }
+                else if (r.Status == RequestStatus.InProgress && Model.IsAssignedHelper)
+                {
+                    <form asp-controller="Requests" asp-action="MarkDelivered" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Mark as delivered</button>
+                    </form>
+                }
+                else if (r.Status == RequestStatus.Delivered && Model.IsRequester)
+                {
+                    <form asp-controller="Requests" asp-action="ConfirmDelivery" asp-route-id="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Confirm delivery</button>
+                    </form>
+                }
+                else if (r.Status == RequestStatus.AwaitingPayment && Model.CanConfirmPayment)
+                {
+                    <form asp-controller="Transactions" asp-action="ConfirmPayment" asp-route-requestId="@r.Id" method="post" class="m-0">
+                        <button type="submit" class="button button-primary button-compact">Confirm cash payment</button>
+                    </form>
+                }
+
                 @if (canChat)
                 {
                     <a class="button button-secondary button-compact" asp-controller="Chat" asp-action="Index" asp-route-requestId="@r.Id">Open task chat</a>
                 }
-                @if (showBottomCancel)
+                @if (canCancel)
                 {
                     <form asp-controller="Requests" asp-action="Cancel" asp-route-id="@r.Id" method="post" class="m-0" onsubmit="return confirm('Cancel this request?');">
                         <button type="submit" class="button button-secondary button-compact" style="border-color: var(--danger); color: var(--danger);">Cancel request</button>
