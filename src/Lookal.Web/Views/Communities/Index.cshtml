@@ -33,17 +33,23 @@
 @if (!isAdmin)
 {
     <section class="card mt-4" aria-label="Join with an invite code">
-        <h2 class="card-title mt-0 mb-3">Have a private invite code?</h2>
-        <form asp-controller="Communities" asp-action="Join" method="post" novalidate>
-            <div class="field mb-0">
-                <label class="label" for="InviteCode">Community invite code</label>
-                <input id="InviteCode" name="InviteCode" type="text" class="input" maxlength="32"
-                       autocomplete="off" placeholder="Enter invite code" value="@Model.JoinForm.InviteCode" required />
-                <span class="hint text-danger d-block">@Html.ValidationMessage("InviteCode")</span>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-4">
+            <div style="min-width: 240px; flex: 1 1 280px;">
+                <h2 class="card-title m-0">Have a private invite code?</h2>
+                <p class="card-meta mt-1 mb-0">Enter your community's invite code to join and see nearby requests.</p>
             </div>
-            <div class="form-actions">
-                <button type="submit" class="button button-primary">Join with code</button>
-            </div>
-        </form>
+
+            <form asp-controller="Communities" asp-action="Join" method="post" novalidate style="flex: 1 1 360px; max-width: 460px;">
+                <label class="visually-hidden" for="InviteCode">Community invite code</label>
+                <div class="d-flex flex-column flex-sm-row gap-2">
+                    <input id="InviteCode" name="InviteCode" type="text" class="input" maxlength="32"
+                           autocomplete="off" placeholder="Enter invite code" value="@Model.JoinForm.InviteCode" required />
+                    <button type="submit" class="button button-primary button-compact flex-shrink-0" style="height: 52px;">
+                        Join with code
+                    </button>
+                </div>
+                <span class="hint text-danger d-block m-0 mt-1">@Html.ValidationMessage("InviteCode")</span>
+            </form>
+        </div>
     </section>
 }

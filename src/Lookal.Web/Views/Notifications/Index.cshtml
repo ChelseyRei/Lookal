@@ -15,6 +15,9 @@
         NotificationType.TaskExpired => "Expired",
         NotificationType.VerificationUpdated => "ID verification",
         NotificationType.AccountWarning => "Account notice",
+        NotificationType.ReportResolved => "Report update",
+        NotificationType.VerificationSubmitted => "Verification submitted",
+        NotificationType.ReportSubmitted => "Report submitted",
         _ => type.ToString()
     };
 
@@ -105,12 +108,21 @@
                             </div>
                         </div>
 
-                        @if (!item.IsRead)
-                        {
-                            <form asp-controller="Notifications" asp-action="MarkAsRead" asp-route-id="@item.Id" method="post" class="m-0 flex-shrink-0">
-                                <button type="submit" class="button-outline">Mark as read</button>
-                            </form>
-                        }
+                        <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                            @if (item.RequestId.HasValue)
+                            {
+                                <a class="button button-primary button-compact"
+                                   asp-controller="Requests"
+                                   asp-action="Details"
+                                   asp-route-id="@item.RequestId.Value">View request</a>
+                            }
+                            @if (!item.IsRead)
+                            {
+                                <form asp-controller="Notifications" asp-action="MarkAsRead" asp-route-id="@item.Id" method="post" class="m-0">
+                                    <button type="submit" class="button button-secondary button-compact">Mark as read</button>
+                                </form>
+                            }
+                        </div>
                     </div>
                 </article>
             }

@@ -44,10 +44,13 @@ else
                     <p class="card-meta">Invite code: <strong>@community.InviteCode</strong></p>
                     <div class="card-foot">
                         <span class="hint m-0">@(community.IsActive ? "Visible to members" : "Hidden from members")</span>
-                        <form asp-controller="Communities" asp-action="ToggleActive" asp-route-id="@community.Id" method="post" class="m-0">
-                            <input type="hidden" name="activate" value="@(!community.IsActive ? "true" : "false")" />
-                            <button type="submit" class="button-outline">@(community.IsActive ? "Deactivate" : "Activate")</button>
-                        </form>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <a class="button-outline" asp-controller="Communities" asp-action="Edit" asp-route-id="@community.Id">Edit</a>
+                            <form asp-controller="Communities" asp-action="ToggleActive" asp-route-id="@community.Id" method="post" class="m-0">
+                                <input type="hidden" name="activate" value="@(!community.IsActive ? "true" : "false")" />
+                                <button type="submit" class="button-outline">@(community.IsActive ? "Deactivate" : "Activate")</button>
+                            </form>
+                        </div>
                     </div>
                 }
                 else

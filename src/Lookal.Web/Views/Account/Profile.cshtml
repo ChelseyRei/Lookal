@@ -1,27 +1,175 @@
+@model Lookal.Web.ViewModels.ProfileVm
 @{
     ViewData["Title"] = "Profile";
     var isAdmin = User.IsInRole("Admin");
+
+    string GetInitials(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName))
+            return "?";
+
+        var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 1
+            ? parts[0][0].ToString().ToUpperInvariant()
+            : $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}";
+    }
+
+    string VerificationLabel(VerificationStatus status) => status switch
+    {
+        VerificationStatus.Verified => "✓ ID verified",
+        VerificationStatus.Pending => "Verification pending",
+        VerificationStatus.Rejected => "Verification rejected",
+        _ => "Not verified"
+    };
+
+    string VerificationShortBadge(VerificationStatus status) => status switch
+    {
+        VerificationStatus.Verified => "✓ Verified",
+        VerificationStatus.Pending => "Pending review",
+        VerificationStatus.Rejected => "Rejected",
+        _ => "Unverified"
+    };
+
+    string VerificationBadgeClass(VerificationStatus status) => status switch
+    {
+        VerificationStatus.Verified => "status status-done",
+        VerificationStatus.Pending => "status status-progress",
+        VerificationStatus.Rejected => "status status-danger",
+        _ => "status status-muted"
+    };
+
+    string VerificationDescription(VerificationStatus status) => status switch
+    {
+        VerificationStatus.Verified => "Your government ID and selfie have been approved. You can accept tasks as a helper.",
+        VerificationStatus.Pending => "Your government ID and selfie are currently under admin review.",
+        VerificationStatus.Rejected => "Your previous submission was rejected. Upload a clear ID photo and selfie to try again.",
+        _ => "Upload a government ID and selfie to accept requests as a verified helper."
+    };
+
+    var tasksDone = Model.Reputation?.TotalTasksCompleted ?? 0;
+    var requestsFiled = Model.Reputation?.TotalRequestsFiled ?? 0;
+    var ratingDisplay = Model.Reputation is { TotalRatingsReceived: > 0 }
+        ? Model.Reputation.AverageRating.ToString("0.0")
+        : "—";
 }
 
-<div class="mx-auto" style="max-width: 1080px;">
+<div class="mx-auto" style="max-width: 1120px;">
     <div class="page-head">
         <div>
-            <h1 class="page-title">Your profile</h1>
-            <p class="page-sub">Manage your reputation, verification, communities, and account activity.</p>
+            <h1 class="page-title">Profile</h1>
+            <p class="page-sub">Your details, verification, and how neighbors see you.</p>
         </div>
-        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0 flex-shrink-0">
-            <button type="submit" class="button button-secondary button-compact">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                    <polyline points="16 17 21 12 16 7" />
-                    <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-                <span>Log out</span>
-            </button>
-        </form>
     </div>
 
-    <section class="profile-grid">
+    <section class="profile-layout" aria-label="Profile overview">
+        <article class="card profile-identity">
+            <div class="profile-avatar-lg">@GetInitials(Model.FullName)</div>
+            <h2 class="card-title mt-0" style="font-size: 22px;">@Model.FullName</h2>
+            <p class="card-meta mt-1">
+                @if (!string.IsNullOrWhiteSpace(Model.CommunityName))
+                {
+                    @Model.CommunityName
+                }
+                else if (isAdmin)
+                {
+                    <span>Lookal Administrator</span>
+                }
+                else
+                {
+                    <span>No community joined yet</span>
+                }
+            </p>
+
+            <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+                <span class="@VerificationBadgeClass(Model.VerificationStatus)">
+                    @VerificationLabel(Model.VerificationStatus)
+                </span>
+                @if (isAdmin)
+                {
+                    <span class="tag">Admin</span>
+                }
+            </div>
+
+            <div class="profile-stats">
+                <div>
+                    <div class="profile-stat-num">@tasksDone</div>
+                    <div class="profile-stat-lbl">Tasks done</div>
+                </div>
+                <div>
+                    <div class="profile-stat-num">@ratingDisplay</div>
+                    <div class="profile-stat-lbl">Rating</div>
+                </div>
+                <div>
+                    <div class="profile-stat-num">@requestsFiled</div>
+                    <div class="profile-stat-lbl">Requests</div>
+                </div>
+            </div>
+        </article>
+
+        <div class="profile-stack">
+            <article class="card">
+                <h2 class="card-title mt-0" style="font-size: 18px;">Personal details</h2>
+                <div class="readonly-grid">
+                    <div>
+                        <span class="readonly-label">Full name</span>
+                        <div class="readonly-value">@Model.FullName</div>
+                    </div>
+                    <div>
+                        <span class="readonly-label">Mobile number</span>
+                        <div class="readonly-value">@Model.PhoneNumber</div>
+                    </div>
+                    <div>
+                        <span class="readonly-label">Community</span>
+                        <div class="readonly-value">@(Model.CommunityName ?? (isAdmin ? "All communities (Admin)" : "Not joined yet"))</div>
+                    </div>
+                    <div>
+                        <span class="readonly-label">Trust level</span>
+                        <div class="readonly-value">@(Model.Reputation?.TrustLabel ?? "Newcomer")</div>
+                    </div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+                    <div>
+                        <h2 class="card-title mt-0" style="font-size: 18px;">Verification</h2>
+                        <p class="mt-2 mb-1" style="font-weight: 600; font-size: 15px;">Government ID</p>
+                        <p class="card-meta mt-0">@VerificationDescription(Model.VerificationStatus)</p>
+                    </div>
+                    <div class="d-flex flex-column align-items-end gap-2 flex-shrink-0">
+                        <span class="@VerificationBadgeClass(Model.VerificationStatus)">
+                            @VerificationShortBadge(Model.VerificationStatus)
+                        </span>
+                        @if (Model.VerificationStatus != VerificationStatus.Verified)
+                        {
+                            <a class="button-outline" asp-controller="Verification" asp-action="Index">
+                                @(Model.VerificationStatus == VerificationStatus.Pending ? "View status" : Model.VerificationStatus == VerificationStatus.Rejected ? "Resubmit ID" : "Verify ID")
+                            </a>
+                        }
+                    </div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div>
+                        <h2 class="card-title mt-0" style="font-size: 18px;">Account</h2>
+                        <p class="card-meta mt-1 mb-0">Manage your notifications or sign out of Lookal.</p>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                        <a class="button-outline" style="height: 40px; padding: 0 18px;" asp-controller="Notifications" asp-action="Index">Notifications</a>
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                            <button type="submit" class="button-outline-danger">Log out</button>
+                        </form>
+                    </div>
+                </div>
+            </article>
+        </div>
+    </section>
+
+    <h2 class="section-heading">More tools</h2>
+
+    <section class="profile-grid profile-grid-2x2 mt-0">
         <article class="card d-flex flex-column justify-content-between">
             <div>
                 <span class="profile-icon">
@@ -29,27 +177,11 @@
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                     </svg>
                 </span>
-                <h2 class="card-title">My reputation</h2>
-                <p class="card-meta">View your average star rating, trust label, and completed tasks.</p>
+                <h3 class="card-title">My reputation</h3>
+                <p class="card-meta">View your average star rating, trust label, and neighbor reviews.</p>
             </div>
             <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
                 <a class="button-outline" asp-controller="Ratings" asp-action="Reputation">View reputation</a>
-            </div>
-        </article>
-
-        <article class="card d-flex flex-column justify-content-between">
-            <div>
-                <span class="profile-icon">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                        <path d="m9 12 2 2 4-4" />
-                    </svg>
-                </span>
-                <h2 class="card-title">ID verification</h2>
-                <p class="card-meta">Upload your government ID and selfie to accept requests as a helper.</p>
-            </div>
-            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
-                <a class="button-outline" asp-controller="Verification" asp-action="Index">Verify ID</a>
             </div>
         </article>
 
@@ -61,7 +193,7 @@
                         <circle cx="12" cy="10" r="3" />
                     </svg>
                 </span>
-                <h2 class="card-title">Communities</h2>
+                <h3 class="card-title">Communities</h3>
                 <p class="card-meta">Join a local community with an invite code or browse active areas.</p>
             </div>
             <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
@@ -77,7 +209,7 @@
                         <line x1="2" y1="10" x2="22" y2="10" />
                     </svg>
                 </span>
-                <h2 class="card-title">Payment history</h2>
+                <h3 class="card-title">Payment history</h3>
                 <p class="card-meta">Review your recorded cash-on-completion errand transactions.</p>
             </div>
             <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
@@ -89,27 +221,11 @@
             <div>
                 <span class="profile-icon">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                    </svg>
-                </span>
-                <h2 class="card-title">Notifications</h2>
-                <p class="card-meta">See status updates, helper offers, and moderation notices.</p>
-            </div>
-            <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
-                <a class="button-outline" asp-controller="Notifications" asp-action="Index">View notifications</a>
-            </div>
-        </article>
-
-        <article class="card d-flex flex-column justify-content-between">
-            <div>
-                <span class="profile-icon">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="10" />
                         <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
                     </svg>
                 </span>
-                <h2 class="card-title">Blocked users</h2>
+                <h3 class="card-title">Blocked users</h3>
                 <p class="card-meta">Manage accounts you've blocked from appearing in your feed.</p>
             </div>
             <div class="mt-3 pt-3" style="border-top: 1px solid var(--line-card);">
@@ -120,22 +236,25 @@
 
     @if (isAdmin)
     {
-        <section class="card mt-4" aria-label="Admin tools">
+        <section class="card admin-tools-card mt-4" aria-label="Admin tools">
             <div class="d-flex align-items-center gap-3">
-                <span class="profile-icon">
+                <span class="profile-icon admin-tools-icon">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                     </svg>
                 </span>
                 <div>
-                    <h2 class="card-title mt-0">Admin tools</h2>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <h2 class="card-title mt-0">Admin tools</h2>
+                        <span class="status admin-tools-badge">Admin only</span>
+                    </div>
                     <p class="card-meta mt-0">Review helper verifications, moderate reports, and audit payment history.</p>
                 </div>
             </div>
             <div class="d-flex flex-wrap gap-2 mt-3">
-                <a class="button button-secondary button-compact" asp-controller="Admin" asp-action="Verifications">ID verifications</a>
-                <a class="button button-secondary button-compact" asp-controller="Admin" asp-action="Reports">Open reports</a>
-                <a class="button button-secondary button-compact" asp-controller="Transactions" asp-action="AdminHistory">All transactions</a>
+                <a class="button button-primary button-compact" asp-controller="Admin" asp-action="Verifications">ID verifications</a>
+                <a class="button button-secondary button-compact admin-tools-btn" asp-controller="Admin" asp-action="Reports">Open reports</a>
+                <a class="button button-secondary button-compact admin-tools-btn" asp-controller="Transactions" asp-action="AdminHistory">All transactions</a>
             </div>
         </section>
     }
