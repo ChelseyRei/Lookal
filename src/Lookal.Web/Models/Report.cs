@@ -27,6 +27,7 @@ public class Report : BaseEntity
     public ReportStatus Status { get; private set; } = ReportStatus.Open;
     public Guid? HandledById { get; private set; }
     public DateTime? ResolvedAtUtc { get; private set; }
+    public string? ResolutionNote { get; private set; }
 
     public ApplicationUser? Reporter { get; private set; }
     public ApplicationUser? HandledBy { get; private set; }
@@ -62,7 +63,7 @@ public class Report : BaseEntity
     }
 
     // encapsulation - once resolved na ung report, di na pwedeng i-resolve ulit
-    public void Resolve(Guid adminUserId, ReportStatus resolution, DateTime utcNow)
+    public void Resolve(Guid adminUserId, ReportStatus resolution, DateTime utcNow, string? resolutionNote = null)
     {
         if (adminUserId == Guid.Empty)
             throw new ArgumentException("Admin user ID is required.", nameof(adminUserId));
@@ -76,5 +77,6 @@ public class Report : BaseEntity
         HandledById = adminUserId;
         Status = resolution;
         ResolvedAtUtc = EnsureUtc(utcNow);
+        ResolutionNote = string.IsNullOrWhiteSpace(resolutionNote) ? null : resolutionNote.Trim();
     }
 }

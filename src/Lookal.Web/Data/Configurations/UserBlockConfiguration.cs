@@ -9,7 +9,10 @@ public sealed class UserBlockConfiguration : IEntityTypeConfiguration<UserBlock>
 {
     public void Configure(EntityTypeBuilder<UserBlock> builder)
     {
-        builder.ToTable("Blocks");
+        builder.ToTable("Blocks", t =>
+        {
+            t.HasCheckConstraint("CK_Blocks_NoSelfBlock", "\"BlockerId\" <> \"BlockedId\"");
+        });
 
         // composite primary key (blockerid + blockedid) pra di madoble ung block record ng dalawang user
         builder.HasKey(b => new { b.BlockerId, b.BlockedId });

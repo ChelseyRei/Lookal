@@ -2,6 +2,22 @@ using Lookal.Web.Models;
 
 namespace Lookal.Web.Services;
 
+// shared helper pra sa feed sort normalization (deadline, fee, newest)
+public static class RequestFeedSort
+{
+    public const string Deadline = "deadline";
+    public const string Fee = "fee";
+    public const string Newest = "newest";
+
+    public static string Normalize(string? sortBy) =>
+        sortBy?.Trim().ToLowerInvariant() switch
+        {
+            Fee => Fee,
+            Newest => Newest,
+            _ => Deadline
+        };
+}
+
 // input dto pag gagawa ng bagong errand request
 public sealed record CreateRequestDto(
     string Title,
@@ -30,7 +46,7 @@ public sealed record RequestSummaryDto(
     RequestStatus Status,
     DateTime CreatedAtUtc);
 
-// detail dto - lalabas lng ung exactaddress pag pinayagan ng canviewexactaddress()
+// detail dto - lalabas lng ung exactaddress pag pinayagan ng canviewexactaddress(), kasama action eligibility flags
 public sealed record RequestDetailDto(
     Guid Id,
     Guid RequesterId,
@@ -56,7 +72,10 @@ public sealed record RequestDetailDto(
     bool RequesterConfirmedPayment = false,
     bool HelperConfirmedPayment = false,
     bool IsPaymentFullyConfirmed = false,
-    bool CurrentUserHasRated = false);
+    bool CurrentUserHasRated = false,
+    bool CanChat = false,
+    bool CanConfirmPayment = false,
+    bool CanSubmitRating = false);
 
 public sealed record TaskValidationError(
     string Code,

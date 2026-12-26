@@ -33,6 +33,7 @@ builder.Services
     .AddEntityFrameworkStores<AppDbContext>();
 
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<IAccountService>(sp => sp.GetRequiredService<AccountService>());
 
 // dev-only ung developmentotpservice pra di tahimik na ma-reject lahat ng otp sa production
 if (builder.Environment.IsDevelopment())

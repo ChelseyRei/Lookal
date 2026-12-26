@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Lookal.Web.Services;
 
 // implementation ng ichatservice - naka-gate ung chat sa requester at confirmed helper lng,
-// bukas lng mula accepted hanggang 24 hrs after completion, at admin read-only lng pag may open report
+// bukas lng mula accepted hanggang 24 hrs after payment/completion, at admin read-only lng pag may open report
 public sealed class ChatService : IChatService
 {
     public static readonly TimeSpan PostCompletionChatWindow = TimeSpan.FromHours(24);
@@ -46,19 +46,20 @@ public sealed class ChatService : IChatService
         if (sender.Status == AccountStatus.Suspended)
             return ServiceResult<MessageDto>.Fail("E-501", string.Empty, TaskErrorMessages.E501);
 
-        // asnotracking kasi read-only lng ung request check dto, ung bagong message lng ung isasave
+        // asnotracking kasi read-only lng ung request check dto, kasama transaction pra sa 24-hr post-payment close check
         var request = await _db.Set<ErrandRequest>()
             .AsNoTracking()
+            .Include(r => r.Transaction)
             .FirstOrDefaultAsync(r => r.Id == dto.RequestId, cancellationToken);
 
         if (request is null)
             return ServiceResult<MessageDto>.Fail("NOT_FOUND", string.Empty, "Request was not found.");
 
-        var accessError = ValidateParticipantChatAccess(request, senderId, _timeProvider.GetUtcNow().UtcDateTime);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var accessError = ValidateParticipantChatAccess(request, senderId, utcNow);
         if (accessError is not null)
             return ServiceResult<MessageDto>.Fail(accessError.Code, accessError.Field, accessError.Message);
 
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var message = new Message(request.Id, senderId, dto.Body, utcNow);
 
         _db.Set<Message>().Add(message);
@@ -81,6 +82,7 @@ public sealed class ChatService : IChatService
     {
         var request = await _db.Set<ErrandRequest>()
             .AsNoTracking()
+            .Include(r => r.Transaction)
             .FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
 
         if (request is null)
@@ -94,7 +96,7 @@ public sealed class ChatService : IChatService
         return ServiceResult<IReadOnlyList<MessageDto>>.Ok(messages);
     }
 
-    // admin read-only audit view - makikita lng ng admin ung chat pag may open report pra sa task o participants
+    // admin read-only audit view - makikita lng ng admin ung chat pag confirmed admin role at may open report pra sa task o participants
     public async Task<ServiceResult<IReadOnlyList<MessageDto>>> GetMessagesForAdminAsync(
         Guid requestId,
         Guid adminUserId,
@@ -102,6 +104,14 @@ public sealed class ChatService : IChatService
     {
         if (adminUserId == Guid.Empty)
             return ServiceResult<IReadOnlyList<MessageDto>>.Fail("AUTH", string.Empty, "Admin user ID is required.");
+
+        if (!await AdminRoleChecker.IsAdminAsync(_db, adminUserId, cancellationToken))
+        {
+            return ServiceResult<IReadOnlyList<MessageDto>>.Fail(
+                "FORBIDDEN",
+                string.Empty,
+                "Administrator privileges are required to audit task chat.");
+        }
 
         var request = await _db.Set<ErrandRequest>()
             .AsNoTracking()
@@ -158,7 +168,7 @@ public sealed class ChatService : IChatService
     }
 
     // nagccheck kung participant ba ung user at kung nasa allowed status + 24-hour window pa ung chat
-    private static TaskValidationError? ValidateParticipantChatAccess(
+    internal static TaskValidationError? ValidateParticipantChatAccess(
         ErrandRequest request,
         Guid userId,
         DateTime utcNow)
@@ -179,10 +189,11 @@ public sealed class ChatService : IChatService
         if (!isChatStatus)
             return new TaskValidationError("CHAT_CLOSED", string.Empty, "Chat is only available after a helper is confirmed.");
 
-        // pag completed na ung task, magsasara na ung chat after 24 hrs
-        if (request.Status == RequestStatus.Completed
-            && request.CompletedAtUtc.HasValue
-            && utcNow > request.CompletedAtUtc.Value.Add(PostCompletionChatWindow))
+        // pag paid o completed na ung task, magsasara na ung chat 24 hrs mula paidatutc (o completedatutc fallback)
+        var closeAnchorUtc = request.Transaction?.PaidAtUtc ?? request.CompletedAtUtc;
+        if (request.Status is RequestStatus.Paid or RequestStatus.Completed
+            && closeAnchorUtc.HasValue
+            && utcNow > closeAnchorUtc.Value.Add(PostCompletionChatWindow))
         {
             return new TaskValidationError("CHAT_EXPIRED", string.Empty, "Chat closes 24 hours after task completion.");
         }

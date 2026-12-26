@@ -1,20 +1,40 @@
 using Lookal.Tests.Helpers;
+using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
+using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
 
 namespace Lookal.Tests.Services;
 
-// nunit tests pra sa transactionservice (dual cash confirmation, paid transition, at history views)
+// nunit tests pra sa transactionservice (dual cash confirmation, delivered auto-confirm, concurrency safety, at history views)
 [TestFixture]
 public class TransactionServiceTests
 {
     private static readonly DateTime BaseUtc = new(2026, 12, 19, 8, 0, 0, DateTimeKind.Utc);
 
-    private static async Task<(Guid RequesterId, Guid HelperId, ErrandRequest Request)> SeedAwaitingPaymentRequestAsync(
-        TestAppDbContext db)
+    private sealed class ConcurrencyThrowingDbContext : AppDbContext
     {
-        var community = new Community("Kapitolyo", 14.57, 121.06, 2.0, "KAP-01", BaseUtc);
+        public bool ThrowConcurrencyOnNextSave { get; set; }
+
+        public ConcurrencyThrowingDbContext(DbContextOptions<AppDbContext> options) : base(options)
+        {
+        }
+
+        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            if (ThrowConcurrencyOnNextSave)
+                throw new DbUpdateConcurrencyException("Simulated xmin conflict on transaction save.");
+
+            return base.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private static async Task<(Guid RequesterId, Guid HelperId, ErrandRequest Request)> SeedAwaitingPaymentRequestAsync(
+        AppDbContext db,
+        bool confirmDelivery = true)
+    {
+        var community = new Community("Kapitolyo", 14.57, 121.06, 2.0, $"KAP-{Guid.NewGuid():N}"[..8], BaseUtc);
         var requesterId = Guid.NewGuid();
         var helperId = Guid.NewGuid();
 
@@ -26,7 +46,8 @@ public class TransactionServiceTests
         request.ConfirmHelper(requesterId, BaseUtc.AddMinutes(7));
         request.StartTask(helperId);
         request.MarkDelivered(helperId, BaseUtc.AddMinutes(30));
-        request.ConfirmDelivery(requesterId);
+        if (confirmDelivery)
+            request.ConfirmDelivery(requesterId);
 
         db.Set<Community>().Add(community);
         db.Set<ErrandRequest>().Add(request);
@@ -77,19 +98,44 @@ public class TransactionServiceTests
     }
 
     [Test]
-    public async Task ConfirmCashPaymentAsync_WhenOutsiderAttemptsConfirmation_ReturnsForbidden()
+    public async Task ConfirmCashPaymentAsync_WhileDelivered_HelperFirstThenRequester_AutoConfirmsDeliveryAndMarksPaid()
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
-        var (_, _, request) = await SeedAwaitingPaymentRequestAsync(db);
+        var (requesterId, helperId, request) = await SeedAwaitingPaymentRequestAsync(db, confirmDelivery: false);
         var service = new TransactionService(db, new FixedTimeProvider(BaseUtc.AddMinutes(40)));
 
         // act
-        var result = await service.ConfirmCashPaymentAsync(request.Id, Guid.NewGuid());
+        var helperFirst = await service.ConfirmCashPaymentAsync(request.Id, helperId);
+        var requesterSecond = await service.ConfirmCashPaymentAsync(request.Id, requesterId);
 
         // assert
-        Assert.That(result.Succeeded, Is.False);
-        Assert.That(result.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
+        Assert.That(helperFirst.Succeeded, Is.True);
+        Assert.That(requesterSecond.Succeeded, Is.True);
+        Assert.That(request.Status, Is.EqualTo(RequestStatus.Paid));
+    }
+
+    [Test]
+    public async Task ConfirmCashPaymentAsync_WhenOutsiderOrConcurrencyConflict_ReturnsCleanFailure()
+    {
+        // arrange
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"tx_concurrency_{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new ConcurrencyThrowingDbContext(options);
+        var (requesterId, _, request) = await SeedAwaitingPaymentRequestAsync(db);
+        var service = new TransactionService(db, new FixedTimeProvider(BaseUtc.AddMinutes(40)));
+
+        // act
+        var outsiderRes = await service.ConfirmCashPaymentAsync(request.Id, Guid.NewGuid());
+        db.ThrowConcurrencyOnNextSave = true;
+        var concurrencyRes = await service.ConfirmCashPaymentAsync(request.Id, requesterId);
+
+        // assert
+        Assert.That(outsiderRes.Succeeded, Is.False);
+        Assert.That(outsiderRes.Errors[0].Code, Is.EqualTo("FORBIDDEN"));
+        Assert.That(concurrencyRes.Succeeded, Is.False);
+        Assert.That(concurrencyRes.Errors[0].Code, Is.EqualTo("CONCURRENCY"));
     }
 
     [Test]

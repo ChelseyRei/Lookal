@@ -9,7 +9,10 @@ public sealed class CommunityConfiguration : IEntityTypeConfiguration<Community>
 {
     public void Configure(EntityTypeBuilder<Community> builder)
     {
-        builder.ToTable("Communities");
+        builder.ToTable("Communities", t =>
+        {
+            t.HasCheckConstraint("CK_Communities_RadiusKm_Positive", "\"RadiusKm\" > 0");
+        });
 
         builder.HasKey(c => c.Id);
 

@@ -9,7 +9,12 @@ public sealed class ErrandRequestConfiguration : IEntityTypeConfiguration<Errand
 {
     public void Configure(EntityTypeBuilder<ErrandRequest> builder)
     {
-        builder.ToTable("Requests");
+        builder.ToTable("Requests", t =>
+        {
+            t.HasCheckConstraint("CK_Requests_Fee_Min", "\"Fee\" >= 20.00");
+            t.HasCheckConstraint("CK_Requests_ItemBudget_NonNegative", "\"ItemBudget\" IS NULL OR \"ItemBudget\" >= 0");
+            t.HasCheckConstraint("CK_Requests_NoSelfHelper", "\"HelperId\" IS NULL OR \"HelperId\" <> \"RequesterId\"");
+        });
 
         builder.HasKey(r => r.Id);
 

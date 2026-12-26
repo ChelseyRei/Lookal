@@ -3,6 +3,7 @@ using Lookal.Web.Data;
 using Lookal.Web.Models;
 using Lookal.Web.Services;
 using Lookal.Web.Services.Moderation;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -34,7 +35,7 @@ public class InfrastructureAndSecurityTests
     }
 
     [Test]
-    public async Task LocalPrivateFileStorageService_RoundTripsValidFileAndBlocksPathTraversal()
+    public async Task LocalPrivateFileStorageService_RoundTripsDeletesValidFileAndBlocksPathTraversal()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"lookal_storage_test_{Guid.NewGuid():N}");
         var siblingDir = tempRoot + Path.DirectorySeparatorChar + "App_Data" + Path.DirectorySeparatorChar + "private-uploads2";
@@ -66,6 +67,13 @@ public class InfrastructureAndSecurityTests
             Assert.That(await storage.ReadPrivateFileAsync("App_Data/private-uploads/verifications/does-not-exist.jpg"), Is.Null);
             Assert.ThrowsAsync<ArgumentException>(() => storage.SavePrivateFileAsync("..", ".jpg", payload));
             Assert.ThrowsAsync<ArgumentException>(() => storage.SavePrivateFileAsync("   ", ".jpg", payload));
+
+            // delete valid file + verify traversal delete cannot touch outside.txt
+            await storage.DeletePrivateFileAsync("App_Data/private-uploads/../../outside.txt");
+            Assert.That(File.Exists(outsideFile), Is.True);
+
+            await storage.DeletePrivateFileAsync(relativePath);
+            Assert.That(await storage.ReadPrivateFileAsync(relativePath), Is.Null);
         }
         finally
         {
@@ -151,12 +159,20 @@ public class InfrastructureAndSecurityTests
     {
         // arrange
         await using var db = TestAppDbContext.CreateInMemory();
+        var adminRole = new IdentityRole<Guid>(DbInitializer.AdminRoleName)
+        {
+            Id = Guid.NewGuid(),
+            NormalizedName = DbInitializer.AdminRoleName.ToUpperInvariant()
+        };
+        var admin = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639170000001", PhoneNumber = "+639170000001", FullName = "Admin", DateOfBirth = new DateOnly(1990, 1, 1) };
         var user = new ApplicationUser { Id = Guid.NewGuid(), UserName = "+639171111111", PhoneNumber = "+639171111111", FullName = "Helper", DateOfBirth = new DateOnly(1995, 1, 1), VerificationStatus = VerificationStatus.Pending };
         var submission = new VerificationSubmission(user.Id, "App_Data/private-uploads/verifications/id.jpg", "App_Data/private-uploads/verifications/selfie.png", BaseUtc);
         var reporterId = Guid.NewGuid();
         var report = new Report(reporterId, ReportTargetType.User, user.Id, "Spam", createdAtUtc: BaseUtc);
 
-        db.Users.Add(user);
+        db.Roles.Add(adminRole);
+        db.Users.AddRange(admin, user);
+        db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = admin.Id, RoleId = adminRole.Id });
         db.Set<VerificationSubmission>().Add(submission);
         db.Set<Report>().Add(report);
         await db.SaveChangesAsync();
@@ -169,7 +185,7 @@ public class InfrastructureAndSecurityTests
         // act
         var found = await service.GetVerificationSubmissionByIdAsync(submission.Id);
         var missing = await service.GetVerificationSubmissionByIdAsync(Guid.NewGuid());
-        var modResult = await service.ModerateReportAsync(report.Id, Guid.NewGuid(), ReportStatus.Dismissed);
+        var modResult = await service.ModerateReportAsync(report.Id, admin.Id, ReportStatus.Dismissed);
 
         // assert
         Assert.That(found, Is.Not.Null);
@@ -245,5 +261,53 @@ public class InfrastructureAndSecurityTests
         Assert.That(paymentNotifsAfterFirst[0].UserId, Is.EqualTo(helperId));
         Assert.That(paymentNotifsAfterBoth, Has.Count.EqualTo(3));
         Assert.That(completedNotifs.Select(n => n.UserId), Is.EquivalentTo(new[] { requesterId, helperId }));
+    }
+
+    [Test]
+    public void TimeFormatHelper_ConvertsUtcToManilaTimeCorrectly()
+    {
+        // arrange - 2026-12-20 16:30 UTC -> 2026-12-21 00:30 PHT (+8)
+        var utc = new DateTime(2026, 12, 20, 16, 30, 0, DateTimeKind.Utc);
+
+        // act
+        var manila = TimeFormatHelper.ToManilaTime(utc);
+        var formattedDateTime = TimeFormatHelper.FormatManilaDateTime(utc);
+        var formattedDate = TimeFormatHelper.FormatManilaDate(utc);
+
+        // assert
+        Assert.That(manila.Year, Is.EqualTo(2026));
+        Assert.That(manila.Month, Is.EqualTo(12));
+        Assert.That(manila.Day, Is.EqualTo(21));
+        Assert.That(manila.Hour, Is.EqualTo(0));
+        Assert.That(manila.Minute, Is.EqualTo(30));
+        Assert.That(formattedDateTime, Does.EndWith("PHT"));
+        Assert.That(formattedDate, Is.EqualTo("Dec 21, 2026"));
+    }
+
+    [Test]
+    public async Task AddLookalTaskEngine_ResolvesAllRegisteredServicesCleanly()
+    {
+        // arrange
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IWebHostEnvironment>(new TestWebHostEnvironment());
+        services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase($"di_smoke_{Guid.NewGuid():N}"));
+        services.AddLookalTaskEngine();
+
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        // act & assert
+        Assert.That(sp.GetRequiredService<IRequestService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<ICommunityService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<IChatService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<ITransactionService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<IRatingService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<ISafetyService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<INotificationService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<IVerificationService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<IAdminService>(), Is.Not.Null);
+        Assert.That(sp.GetRequiredService<ITaskLifecycleProcessor>(), Is.Not.Null);
     }
 }

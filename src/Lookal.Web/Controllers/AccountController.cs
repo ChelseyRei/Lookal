@@ -7,6 +7,7 @@ using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Lookal.Web.Controllers;
 
@@ -14,14 +15,15 @@ public class AccountController : Controller
 {
     private const string PendingKey = "PendingRegistration";
 
-    private readonly AccountService _accounts;
+    private readonly IAccountService _accounts;
     private readonly IOtpService _otp;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly ICommunityService _communities;
     private readonly IRatingService _ratings;
 
+    [ActivatorUtilitiesConstructor]
     public AccountController(
-        AccountService accounts,
+        IAccountService accounts,
         IOtpService otp,
         SignInManager<ApplicationUser> signInManager,
         ICommunityService communities,
@@ -32,6 +34,14 @@ public class AccountController : Controller
         _signInManager = signInManager;
         _communities = communities;
         _ratings = ratings;
+    }
+
+    public AccountController(
+        AccountService accounts,
+        IOtpService otp,
+        SignInManager<ApplicationUser> signInManager)
+        : this((IAccountService)accounts, otp, signInManager)
+    {
     }
 
     [HttpGet]
@@ -76,9 +86,25 @@ public class AccountController : Controller
         if (!ModelState.IsValid)
             return View(model);
 
-        // E-104: wrong or expired code. The pending details stay, so the user can try again.
+        // E-104: expired OTP window. Keep pending details so the user can tap Resend code.
+        if (_accounts.IsPendingOtpExpired(pending))
+        {
+            ModelState.AddModelError(nameof(VerifyOtpViewModel.Code), ErrorMessages.E104);
+            return View(model);
+        }
+
+        // E-104: wrong code, capped at MaxOtpVerifyAttempts to prevent brute-forcing.
         if (!await _otp.VerifyCodeAsync(pending.PhoneNumber, model.Code))
         {
+            var updated = pending with { FailedAttempts = pending.FailedAttempts + 1 };
+            if (updated.FailedAttempts >= AccountService.MaxOtpVerifyAttempts)
+            {
+                TempData.Remove(PendingKey);
+                TempData["Error"] = ErrorMessages.E104;
+                return RedirectToAction(nameof(Register));
+            }
+
+            TempData[PendingKey] = JsonSerializer.Serialize(updated);
             ModelState.AddModelError(nameof(VerifyOtpViewModel.Code), ErrorMessages.E104);
             return View(model);
         }
@@ -87,7 +113,7 @@ public class AccountController : Controller
         if (!result.Succeeded)
         {
             // Another request can take the same number between the check and this save.
-            var isDuplicate = result.Errors.Any(e => e.Code == "DuplicateUserName");
+            var isDuplicate = result.Errors.Any(e => e.Code is "DuplicateUserName" or "DuplicatePhoneNumber");
             ModelState.AddModelError(string.Empty,
                 isDuplicate ? ErrorMessages.E103 : "We couldn't create your account. Try again.");
             return View(model);
@@ -106,7 +132,8 @@ public class AccountController : Controller
         if (pending is null)
             return RedirectToAction(nameof(Register));
 
-        await _otp.SendCodeAsync(pending.PhoneNumber);
+        var refreshed = await _accounts.RefreshOtpWindowAsync(pending);
+        TempData[PendingKey] = JsonSerializer.Serialize(refreshed);
         TempData["Status"] = "We sent you a new code.";
         return RedirectToAction(nameof(VerifyOtp));
     }

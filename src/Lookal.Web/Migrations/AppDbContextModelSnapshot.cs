@@ -155,7 +155,10 @@ namespace Lookal.Web.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("Communities", (string)null);
+                    b.ToTable("Communities", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Communities_RadiusKm_Positive", "\"RadiusKm\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Lookal.Web.Models.ErrandRequest", b =>
@@ -243,7 +246,14 @@ namespace Lookal.Web.Migrations
 
                     b.HasIndex("CommunityId", "Status", "DeadlineUtc");
 
-                    b.ToTable("Requests", (string)null);
+                    b.ToTable("Requests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Requests_Fee_Min", "\"Fee\" >= 20.00");
+
+                            t.HasCheckConstraint("CK_Requests_ItemBudget_NonNegative", "\"ItemBudget\" IS NULL OR \"ItemBudget\" >= 0");
+
+                            t.HasCheckConstraint("CK_Requests_NoSelfHelper", "\"HelperId\" IS NULL OR \"HelperId\" <> \"RequesterId\"");
+                        });
                 });
 
             modelBuilder.Entity("Lookal.Web.Models.Message", b =>
@@ -317,8 +327,8 @@ namespace Lookal.Web.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Comment")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -344,7 +354,12 @@ namespace Lookal.Web.Migrations
                     b.HasIndex("RequestId", "RaterId")
                         .IsUnique();
 
-                    b.ToTable("Ratings", (string)null);
+                    b.ToTable("Ratings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Ratings_NoSelfRate", "\"RaterId\" <> \"RateeId\"");
+
+                            t.HasCheckConstraint("CK_Ratings_Stars_Range", "\"Stars\" >= 1 AND \"Stars\" <= 5");
+                        });
                 });
 
             modelBuilder.Entity("Lookal.Web.Models.Report", b =>
@@ -371,6 +386,10 @@ namespace Lookal.Web.Migrations
                     b.Property<Guid>("ReporterId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<DateTime?>("ResolvedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -387,11 +406,13 @@ namespace Lookal.Web.Migrations
 
                     b.HasIndex("HandledById");
 
-                    b.HasIndex("ReporterId");
-
                     b.HasIndex("Status", "CreatedAtUtc");
 
                     b.HasIndex("TargetType", "TargetId");
+
+                    b.HasIndex("ReporterId", "TargetType", "TargetId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 0");
 
                     b.ToTable("Reports", (string)null);
                 });
@@ -424,12 +445,21 @@ namespace Lookal.Web.Migrations
                     b.Property<bool>("RequesterConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("RequestId")
                         .IsUnique();
 
-                    b.ToTable("Transactions", (string)null);
+                    b.ToTable("Transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Transactions_Amount_Min", "\"Amount\" >= 20.00");
+                        });
                 });
 
             modelBuilder.Entity("Lookal.Web.Models.UserBlock", b =>
@@ -447,7 +477,10 @@ namespace Lookal.Web.Migrations
 
                     b.HasIndex("BlockedId");
 
-                    b.ToTable("Blocks", (string)null);
+                    b.ToTable("Blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Blocks_NoSelfBlock", "\"BlockerId\" <> \"BlockedId\"");
+                        });
                 });
 
             modelBuilder.Entity("Lookal.Web.Models.VerificationSubmission", b =>

@@ -134,4 +134,21 @@ public sealed class AdminController : AuthenticatedControllerBase
 
         return RedirectToAction(nameof(Reports));
     }
+
+    // direct admin removal ng kahit anong open/active request kahit wla pang report
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RemoveRequest(
+        Guid id,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _admin.RemoveRequestAsync(id, CurrentUserId, reason, cancellationToken);
+        if (!result.Succeeded)
+            SetTempDataError(result.Errors);
+        else
+            TempData["Success"] = "Request removed.";
+
+        return RedirectToAction("Details", "Requests", new { id });
+    }
 }
