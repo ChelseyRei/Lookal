@@ -186,6 +186,20 @@ public class AccountController : Controller
     [AllowAnonymous]
     public IActionResult Suspended() => View();
 
+    // redirect non-admins away from default identity /Account/AccessDenied 404
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult AccessDenied()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            TempData["Error"] = "You do not have permission to access that page.";
+            return RedirectToAction("Index", "Requests");
+        }
+
+        return RedirectToAction(nameof(Login));
+    }
+
     [Authorize]
     [HttpGet]
     public async Task<IActionResult> JoinCommunity(CancellationToken cancellationToken)

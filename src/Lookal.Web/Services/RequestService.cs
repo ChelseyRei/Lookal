@@ -579,7 +579,8 @@ public sealed class RequestService : IRequestService
                     request.RequesterId,
                     NotificationType.HelperOffered,
                     $"{helper.FullName} offered to help with \"{request.Title}\". Confirm within 5 minutes.",
-                    utcNow);
+                    utcNow,
+                    request.Id);
                 await _db.SaveChangesAsync(cancellationToken);
                 return ServiceResult<ErrandRequest>.Ok(request);
             }
@@ -612,7 +613,8 @@ public sealed class RequestService : IRequestService
                 r.HelperId!.Value,
                 NotificationType.HelperConfirmed,
                 $"You were confirmed for \"{r.Title}\". Exact address and chat are now available.",
-                utcNow),
+                utcNow,
+                r.Id),
             cancellationToken);
     }
 
@@ -639,7 +641,8 @@ public sealed class RequestService : IRequestService
                         previousHelperId.Value,
                         NotificationType.HelperDeclined,
                         $"Your offer for \"{r.Title}\" was declined by the requester.",
-                        utcNow);
+                        utcNow,
+                        r.Id);
                 }
             },
             cancellationToken);
@@ -658,7 +661,8 @@ public sealed class RequestService : IRequestService
                 r.RequesterId,
                 NotificationType.TaskStarted,
                 $"Your helper has started \"{r.Title}\".",
-                utcNow),
+                utcNow,
+                r.Id),
             cancellationToken);
     }
 
@@ -675,7 +679,8 @@ public sealed class RequestService : IRequestService
                 r.RequesterId,
                 NotificationType.TaskDelivered,
                 $"\"{r.Title}\" has been marked as delivered. Please confirm delivery.",
-                utcNow),
+                utcNow,
+                r.Id),
             cancellationToken);
     }
 
@@ -696,7 +701,8 @@ public sealed class RequestService : IRequestService
                         r.HelperId.Value,
                         NotificationType.TaskDelivered,
                         $"Delivery was confirmed for \"{r.Title}\". Please confirm cash payment once settled.",
-                        utcNow);
+                        utcNow,
+                        r.Id);
                 }
             },
             cancellationToken);
@@ -723,7 +729,8 @@ public sealed class RequestService : IRequestService
                         otherPartyId.Value,
                         NotificationType.TaskCancelled,
                         $"\"{r.Title}\" was cancelled.",
-                        utcNow);
+                        utcNow,
+                        r.Id);
                 }
             },
             cancellationToken);
@@ -747,7 +754,8 @@ public sealed class RequestService : IRequestService
                     request.RequesterId,
                     NotificationType.TaskExpired,
                     $"Your request \"{request.Title}\" expired because the deadline passed.",
-                    utcNow)];
+                    utcNow,
+                    request.Id)];
             },
             cancellationToken);
     }
@@ -776,7 +784,8 @@ public sealed class RequestService : IRequestService
                         previousHelperId.Value,
                         NotificationType.HelperDeclined,
                         $"Confirmation timed out for \"{request.Title}\". The request was reopened.",
-                        utcNow)]
+                        utcNow,
+                        request.Id)]
                     : Array.Empty<Notification>();
             },
             cancellationToken);
@@ -803,10 +812,10 @@ public sealed class RequestService : IRequestService
                 var body = $"Delivery for \"{request.Title}\" was automatically confirmed after 24 hours. Please confirm cash payment.";
                 var notifications = new List<Notification>
                 {
-                    new(request.RequesterId, NotificationType.TaskDelivered, body, utcNow)
+                    new(request.RequesterId, NotificationType.TaskDelivered, body, utcNow, request.Id)
                 };
                 if (request.HelperId.HasValue)
-                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskDelivered, body, utcNow));
+                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskDelivered, body, utcNow, request.Id));
                 return notifications;
             },
             cancellationToken);
@@ -835,10 +844,10 @@ public sealed class RequestService : IRequestService
                 var body = $"\"{request.Title}\" is now marked completed after the 7-day rating window.";
                 var notifications = new List<Notification>
                 {
-                    new(request.RequesterId, NotificationType.TaskCompleted, body, utcNow)
+                    new(request.RequesterId, NotificationType.TaskCompleted, body, utcNow, request.Id)
                 };
                 if (request.HelperId.HasValue)
-                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow));
+                    notifications.Add(new Notification(request.HelperId.Value, NotificationType.TaskCompleted, body, utcNow, request.Id));
                 return notifications;
             },
             cancellationToken);
@@ -952,9 +961,9 @@ public sealed class RequestService : IRequestService
         return 0;
     }
 
-    private void AddNotification(Guid userId, NotificationType type, string body, DateTime utcNow)
+    private void AddNotification(Guid userId, NotificationType type, string body, DateTime utcNow, Guid? requestId = null)
     {
-        _db.Set<Notification>().Add(new Notification(userId, type, body, utcNow));
+        _db.Set<Notification>().Add(new Notification(userId, type, body, utcNow, requestId));
     }
 
     // shared helper pra sa lahat ng state transitions - naka-catch din ung concurrency at invalid state exceptions

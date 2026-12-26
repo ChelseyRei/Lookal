@@ -699,4 +699,34 @@ public class RequestServiceTests
             feed.Select(r => r.Title),
             Is.EqualTo(new[] { "Soonest", "Mid", "Latest" }));
     }
+
+    [Test]
+    public async Task AcceptRequestAsync_PopulatesNotificationRequestId()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var comm = new Community("Riverside", 14.59, 120.98, 2.5, "RIV-01", BaseUtc);
+        var requester = CreateUser("+639171002001", "Ana", comm.Id);
+        var helper = CreateUser("+639171002002", "Ben", comm.Id, VerificationStatus.Verified);
+
+        var request = new ErrandRequest(
+            requester.Id, comm.Id, "Pharmacy pickup", "Details", RequestCategory.Medicine,
+            14.60, 120.99, BaseUtc.AddHours(3), 50m, createdAtUtc: BaseUtc);
+
+        db.Set<Community>().Add(comm);
+        db.Users.AddRange(requester, helper);
+        db.Set<ErrandRequest>().Add(request);
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new FixedTimeProvider(BaseUtc.AddMinutes(5)));
+
+        // act
+        var result = await service.AcceptRequestAsync(request.Id, helper.Id);
+        var notification = db.Set<Notification>().Single(n => n.UserId == requester.Id);
+
+        // assert
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(notification.Type, Is.EqualTo(NotificationType.HelperOffered));
+        Assert.That(notification.RequestId, Is.EqualTo(request.Id));
+    }
 }

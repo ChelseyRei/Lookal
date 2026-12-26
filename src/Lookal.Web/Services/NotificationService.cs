@@ -21,10 +21,11 @@ public sealed class NotificationService : INotificationService
         Guid userId,
         NotificationType type,
         string body,
+        Guid? requestId = null,
         CancellationToken cancellationToken = default)
     {
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var notification = new Notification(userId, type, body, utcNow);
+        var notification = new Notification(userId, type, body, utcNow, requestId);
 
         _db.Set<Notification>().Add(notification);
         await _db.SaveChangesAsync(cancellationToken);
@@ -35,7 +36,8 @@ public sealed class NotificationService : INotificationService
             notification.Type,
             notification.Body,
             notification.IsRead,
-            notification.CreatedAtUtc);
+            notification.CreatedAtUtc,
+            notification.RequestId);
     }
 
     // kinukuha lahat ng notifications ng user newest-first (asnotracking kasi read-only lng)
@@ -53,7 +55,8 @@ public sealed class NotificationService : INotificationService
                 n.Type,
                 n.Body,
                 n.IsRead,
-                n.CreatedAtUtc))
+                n.CreatedAtUtc,
+                n.RequestId))
             .ToListAsync(cancellationToken);
     }
 

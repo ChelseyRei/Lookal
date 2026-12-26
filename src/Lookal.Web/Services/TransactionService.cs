@@ -70,9 +70,9 @@ public sealed class TransactionService : ITransactionService
             if (!wasFullyConfirmed && transaction.IsFullyConfirmed)
             {
                 var body = $"Cash payment for \"{request.Title}\" is confirmed by both parties. You can now rate each other.";
-                _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.PaymentConfirmed, body, utcNow));
+                _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.PaymentConfirmed, body, utcNow, request.Id));
                 if (request.HelperId.HasValue)
-                    _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.PaymentConfirmed, body, utcNow));
+                    _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.PaymentConfirmed, body, utcNow, request.Id));
             }
             else
             {
@@ -83,7 +83,8 @@ public sealed class TransactionService : ITransactionService
                         otherPartyId.Value,
                         NotificationType.PaymentConfirmed,
                         $"The other party confirmed cash payment for \"{request.Title}\". Please confirm on your end.",
-                        utcNow));
+                        utcNow,
+                        request.Id));
                 }
             }
         }

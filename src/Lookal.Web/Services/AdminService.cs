@@ -286,7 +286,7 @@ public sealed class AdminService : IAdminService
             ? $"Your request \"{request.Title}\" was removed by an administrator."
             : $"Your request \"{request.Title}\" was removed by an administrator: {reason.Trim()}";
 
-        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, requesterBody, utcNow));
+        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, requesterBody, utcNow, request.Id));
 
         if (request.HelperId.HasValue)
         {
@@ -294,7 +294,8 @@ public sealed class AdminService : IAdminService
                 request.HelperId.Value,
                 NotificationType.TaskCancelled,
                 $"Task \"{request.Title}\" was removed by an administrator.",
-                utcNow));
+                utcNow,
+                request.Id));
         }
 
         try

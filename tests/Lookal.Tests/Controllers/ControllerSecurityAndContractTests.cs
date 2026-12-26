@@ -11,6 +11,7 @@ using Lookal.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using NUnit.Framework;
 
 namespace Lookal.Tests.Controllers;
@@ -242,5 +243,92 @@ public class ControllerSecurityAndContractTests
         Assert.That(missingRes, Is.TypeOf<NotFoundResult>());
         Assert.That(strangerRes, Is.TypeOf<NotFoundResult>());
         Assert.That(ownRes, Is.TypeOf<ViewResult>());
+    }
+
+    [Test]
+    public async Task AdminController_VerificationImage_DelegatesIdenticallyToVerificationFile()
+    {
+        // arrange
+        await using var db = TestAppDbContext.CreateInMemory();
+        var storage = new InMemoryFileStorageService();
+        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        var savedIdPath = await storage.SavePrivateFileAsync("verifications", ".jpg", [0xFF, 0xD8, 0xFF, 0xE0]);
+        var savedSelfiePath = await storage.SavePrivateFileAsync("verifications", ".png", pngBytes);
+
+        var applicant = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "+639175557777",
+            PhoneNumber = "+639175557777",
+            FullName = "Applicant Helper",
+            DateOfBirth = new DateOnly(1996, 2, 2),
+            VerificationStatus = VerificationStatus.Pending
+        };
+        var submission = new VerificationSubmission(applicant.Id, savedIdPath, savedSelfiePath, BaseUtc);
+        db.Users.Add(applicant);
+        db.Set<VerificationSubmission>().Add(submission);
+        await db.SaveChangesAsync();
+
+        var adminService = new AdminService(
+            db,
+            [new DismissModerationHandler(), new WarnModerationHandler(db), new SuspendModerationHandler(db), new RemoveModerationHandler(db)],
+            new FixedTimeProvider(BaseUtc));
+
+        var controller = new AdminController(adminService, storage);
+        AttachAuthenticatedUser(controller, Guid.NewGuid(), isAdmin: true);
+
+        // act
+        var badKind = await controller.VerificationImage(submission.Id, "invalid", CancellationToken.None);
+        var validImage = await controller.VerificationImage(submission.Id, "selfie", CancellationToken.None);
+
+        // assert
+        Assert.That(badKind, Is.TypeOf<BadRequestResult>());
+        Assert.That(validImage, Is.TypeOf<FileContentResult>());
+
+        var fileRes = (FileContentResult)validImage;
+        Assert.That(fileRes.ContentType, Is.EqualTo("image/png"));
+        Assert.That(fileRes.FileContents, Is.EqualTo(pngBytes));
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Does.Contain("no-store"));
+        Assert.That(controller.Response.Headers["X-Content-Type-Options"].ToString(), Is.EqualTo("nosniff"));
+    }
+
+    [Test]
+    public void AccountController_AccessDenied_RedirectsAuthenticatedToFeedAndUnauthenticatedToLogin()
+    {
+        // arrange
+        var authController = new AccountController(null!, null!, null!, null!, null!);
+        AttachAuthenticatedUser(authController, Guid.NewGuid(), isAdmin: false);
+        authController.TempData = new TempDataDictionary(authController.HttpContext, new InMemoryTempDataProvider());
+
+        var anonController = new AccountController(null!, null!, null!, null!, null!)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        anonController.TempData = new TempDataDictionary(anonController.HttpContext, new InMemoryTempDataProvider());
+
+        // act
+        var authResult = authController.AccessDenied() as RedirectToActionResult;
+        var anonResult = anonController.AccessDenied() as RedirectToActionResult;
+
+        // assert
+        Assert.That(authResult, Is.Not.Null);
+        Assert.That(authResult!.ActionName, Is.EqualTo("Index"));
+        Assert.That(authResult.ControllerName, Is.EqualTo("Requests"));
+        Assert.That(authController.TempData["Error"], Is.EqualTo("You do not have permission to access that page."));
+
+        Assert.That(anonResult, Is.Not.Null);
+        Assert.That(anonResult!.ActionName, Is.EqualTo(nameof(AccountController.Login)));
+    }
+
+    private sealed class InMemoryTempDataProvider : ITempDataProvider
+    {
+        private readonly Dictionary<string, object?> _store = new();
+        public IDictionary<string, object?> LoadTempData(HttpContext context) => new Dictionary<string, object?>(_store);
+        public void SaveTempData(HttpContext context, IDictionary<string, object?> values)
+        {
+            _store.Clear();
+            foreach (var kv in values)
+                _store[kv.Key] = kv.Value;
+        }
     }
 }

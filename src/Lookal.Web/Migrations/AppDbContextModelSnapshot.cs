@@ -307,6 +307,9 @@ namespace Lookal.Web.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Type")
                         .HasColumnType("integer");
 
@@ -314,6 +317,8 @@ namespace Lookal.Web.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RequestId");
 
                     b.HasIndex("UserId", "IsRead", "CreatedAtUtc");
 
@@ -714,11 +719,18 @@ namespace Lookal.Web.Migrations
 
             modelBuilder.Entity("Lookal.Web.Models.Notification", b =>
                 {
+                    b.HasOne("Lookal.Web.Models.ErrandRequest", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Lookal.Web.Models.ApplicationUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Request");
 
                     b.Navigation("User");
                 });

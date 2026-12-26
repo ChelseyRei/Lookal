@@ -143,12 +143,12 @@ public sealed class RemoveModerationHandler : IModerationActionHandler
             ? $"Your request \"{request.Title}\" was removed by an admin ({report.Reason})."
             : $"Your request \"{request.Title}\" was removed: {adminNote.Trim()}";
 
-        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, requesterBody, utcNow));
+        _db.Set<Notification>().Add(new Notification(request.RequesterId, NotificationType.TaskCancelled, requesterBody, utcNow, request.Id));
 
         if (request.HelperId.HasValue)
         {
             var helperBody = $"Task \"{request.Title}\" was removed by an administrator.";
-            _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.TaskCancelled, helperBody, utcNow));
+            _db.Set<Notification>().Add(new Notification(request.HelperId.Value, NotificationType.TaskCancelled, helperBody, utcNow, request.Id));
         }
 
         report.Resolve(adminUserId, ReportStatus.Removed, utcNow, adminNote);
